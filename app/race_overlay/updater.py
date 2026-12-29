@@ -14,15 +14,16 @@ from .util import http_get
 
 
 UPDATE_FILES = {"race_overlay_native.py", "icon.png", "start_auto.sh", "start_overlay.sh",
-                "start_race_overlay.sh", "launch_with_game.sh", "install_launcher.sh", "settings.sh", "lib.sh"}
+                "start_race_overlay.sh", "launch_with_game.sh", "install_launcher.sh", "settings.sh", "lib.sh",
+                "CHANGELOG.md"}         # the "What's new" window reads it
 
 
 KEEP_IF_EXISTS = {"settings.sh"}   # your own edits are never overwritten
 
 # The program itself is the folder "race_overlay" (one .py file per part). Only plain
-# race_overlay/<name>.py files are accepted, never other folders or paths.
+# race_overlay/<name>.py files and its fonts are accepted, never other folders or paths.
 PACKAGE_DIR_NAME = "race_overlay"
-PACKAGE_FILE_RE = re.compile(r"^race_overlay/[A-Za-z_]+\.py$")
+PACKAGE_FILE_RE = re.compile(r"^race_overlay/([A-Za-z_]+\.py|fonts/[A-Za-z-]+\.(ttf|txt))$")
 
 
 def is_update_path(name):
@@ -34,10 +35,10 @@ def update_key(zip_path):
     """Name an update file by the part of its path that matters: 'race_overlay/main.py', 'icon.png', ...
     Returns None for anything we do not update."""
     parts = [x for x in zip_path.replace("\\", "/").split("/") if x not in ("", ".")]
-    if not parts or ".." in parts:
+    if not parts or ".." in parts or "Server Files" in parts:      # Race Overlay's own files are never ours
         return None
-    if len(parts) >= 2 and parts[-2] == PACKAGE_DIR_NAME:
-        key = PACKAGE_DIR_NAME + "/" + parts[-1]
+    if PACKAGE_DIR_NAME in parts[:-1]:
+        key = "/".join(parts[parts.index(PACKAGE_DIR_NAME):])
         return key if PACKAGE_FILE_RE.match(key) else None
     return parts[-1] if parts[-1] in UPDATE_FILES else None
 

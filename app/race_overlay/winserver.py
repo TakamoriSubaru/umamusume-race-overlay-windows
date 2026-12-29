@@ -88,18 +88,31 @@ class ServerStarter(threading.Thread):
                 if self.wait(5.0):
                     return
             mode = self.get("race_overlay_start", "server") or "server"
-            self.say("found in %s, waiting for Uma Musume ..." % folder)
-            while not process_running(self.game_match):
-                if self.wait(2.0):
+            while not self.stop_flag.is_set():      # once for every time the game is started
+                self.say("found in %s, waiting for Uma Musume ..." % folder)
+                while not process_running(self.game_match):
+                    if self.wait(2.0):
+                        return
+                if self.wait(5.0):                  # the game needs a moment before it can be found
                     return
-            if self.wait(5.0):                      # the game needs a moment before it can be found
-                return
-            if mode in ("server", "both"):
-                self.start_server(folder)
-            if mode in ("app", "both") and not self.stop_flag.is_set():
-                self.start_app(folder)
+                if mode in ("server", "both"):
+                    self.start_server(folder)
+                if mode in ("app", "both") and not self.stop_flag.is_set():
+                    self.start_app(folder)
+                self.watch(folder, mode)
         except Exception as e:                      # never let a problem here stop the overlay
             self.say("could not start: %s" % e)
+
+    def watch(self, folder, mode):
+        """While the game runs: start the server again when it has stopped. Returns when the game has closed."""
+        from .util import process_running
+        down = 0
+        while not self.wait(5.0) and process_running(self.game_match):
+            down = 0 if server_up(self.port) else down + 1
+            if down >= 3 and mode in ("server", "both"):        # three times in a row: it is really gone
+                self.say("the server stopped, starting it again.")
+                self.start_server(folder)
+                down = 0
 
     def start_server(self, folder):
         exe = os.path.join(folder, "resources", "server.exe")

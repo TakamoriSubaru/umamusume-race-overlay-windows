@@ -41,12 +41,12 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from .constants import (APP_NAME, APP_VERSION, FROZEN, IS_WINDOWS, LUCK_NAME, MATCH_NAME, PLATFORM, RELEASES_URL, RESULTS_NAME,
+from .constants import (APP_NAME, APP_VERSION, FROZEN, IS_WINDOWS, LUCK_NAME, MATCH_NAME, RELEASES_URL, RESULTS_NAME,
                         SCRIPT_DIR, STANDINGS_NAME, STATE_COLORS, THEME_PRESETS)
 from . import logbuf
 from .diagnostics import LOG_FILES, read_tail, run_checks
 from .setups import SETUPS, current_setup
-from .theme import Banner, THEME, build_theme_qss
+from .theme import THEME, build_theme_qss
 from .updater import (
     Job,
     is_update_path,
@@ -119,14 +119,16 @@ class SettingsDialog(QDialog):
         level = ov.level()
         simple = level == "tower"                  # the Tower version is a small window
         limited = level != "tournament"              # Tower and Advanced: no points, standings, match
-        self.resize(500, 520) if simple else self.resize(720, 780)
+        want = QSize(1060, 640) if simple else QSize(1100, 760)
+        scr = self.screen()
+        self.resize(want.boundedTo(scr.availableGeometry().size() * 0.94) if scr is not None else want)
+        self.setMinimumSize(860, 480)
+        self.previews = []
         self.setStyleSheet(build_theme_qss())
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(16, 16, 16, 14)
-        lay.setSpacing(8 if simple else 12)
-        lay.addWidget(Banner("Race Overlay", PLATFORM + " edition  ·  version %s  ·  settings" % APP_VERSION))
-        tabs = QTabWidget()
-        tabs.setDocumentMode(False)
+        lay.setContentsMargins(0, 0, 0, 0)
+        from .appui import SidePages, preview_card
+        tabs = SidePages(ov.quit_app)
         lay.addWidget(tabs)
         self.count_job = None
         self._count_again = False
@@ -134,10 +136,21 @@ class SettingsDialog(QDialog):
         # ---- Home tab (what most people need: status, show / preview, place the boards)
         mt = QWidget()
         mv = QVBoxLayout(mt)
+        mv.setContentsMargins(0, 0, 8, 0)
+        mv.setSpacing(10)
+        hero = QFrame()                              # is it working, and the two buttons everybody needs
+        hero.setObjectName("card")
+        hv = QVBoxLayout(hero)
+        hv.setContentsMargins(16, 14, 16, 14)
+        hv.setSpacing(10)
         self.lbl_state = QLabel()
         self.lbl_state.setWordWrap(True)
-        self.lbl_state.setStyleSheet("font-size:15px;")
-        mv.addWidget(self.lbl_state)
+        self.lbl_state.setStyleSheet("font-size:17px; font-weight:700;")
+        hv.addWidget(self.lbl_state)
+        mv.addWidget(hero)
+        lv0 = QLabel("What do you want to show?")
+        lv0.setStyleSheet("font-weight:700; padding-top:4px;")
+        mv.addWidget(lv0)
         from .pointsui import Flow, ModeCard, StepCard
         vrow = QHBoxLayout()
         self.level_cards = {}
@@ -211,10 +224,16 @@ class SettingsDialog(QDialog):
         self.btn_prev2.clicked.connect(lambda: ov.set_preview(not ov.preview))
         row_b.addWidget(self.btn_show)
         row_b.addWidget(self.btn_prev2)
-        mv.addLayout(row_b)
+        hv.addLayout(row_b)
+        self.btn_demo = QPushButton("Play a demo race")
+        self.btn_demo.setToolTip("A made-up race from start to finish with the boards you use, as it will look on stream.\n"
+                                 "Needs no game. Nothing is saved or counted.")
+        self.btn_demo.clicked.connect(lambda: (ov.play_demo(), self.poll()))
+        hv.addWidget(self.btn_demo)
         self.note_show = QLabel()
         self.note_show.setWordWrap(True)
-        mv.addWidget(self.note_show)
+        self.note_show.setStyleSheet("color:%s; font-size:12px;" % THEME["sub"])
+        hv.addWidget(self.note_show)
 
         bx = QGroupBox("Boards")
         bx.setStyleSheet("QGroupBox { margin-top: 4px; padding-top: 12px; } QGroupBox::title { height: 0; padding: 0; background: transparent; }")
@@ -353,11 +372,14 @@ class SettingsDialog(QDialog):
             mv.setSpacing(6)
 
         mv.addStretch(1)
-        bq = QPushButton("Quit the overlay program")
-        bq.setObjectName("danger")
-        bq.clicked.connect(ov.quit_app)
-        mv.addWidget(bq)
-        tabs.addTab(self.scrolled(mt), "Home")
+        home = QWidget()
+        hr = QHBoxLayout(home)
+        hr.setContentsMargins(0, 0, 0, 0)
+        hr.setSpacing(16)
+        hr.addWidget(self.scrolled(mt), 1)
+        self.previews.append(preview_card(ov))
+        hr.addWidget(self.previews[-1], 0, Qt.AlignmentFlag.AlignTop)
+        tabs.addTab(home, "Home")
 
         # ---- Data tab (the skills spreadsheet, and the server)
         rt = QWidget()
@@ -461,6 +483,13 @@ class SettingsDialog(QDialog):
         self.cmb_avatar.setCurrentIndex(self._pic_modes.index(ov.picture_mode()))
         self.cmb_avatar.currentIndexChanged.connect(
             lambda i: ov.set_setting("pictures", self._pic_modes[i]))
+        self._skins = [("classic", "Classic"), ("broadcast", "Broadcast (like a TV race)")]
+        self.cmb_skin = QComboBox()
+        self.cmb_skin.addItems([t for _, t in self._skins])
+        self.cmb_skin.setCurrentIndex(1 if ov.broadcast() else 0)
+        self.cmb_skin.setToolTip("The design of the tower and all boards. Your colours stay the same.")
+        self.cmb_skin.activated.connect(lambda i: ov.set_setting("skin", self._skins[i][0]))
+        f.addRow("Design", self.cmb_skin)
         f.addRow("Pictures", self.cmb_avatar)
 
         self.chips = {}
@@ -668,8 +697,9 @@ class SettingsDialog(QDialog):
                                          ("length", "Length only"), ("none", "No gap")],
                              "The gap to the uma ahead, on the right of every row.")
         fg.addRow("Gap", self.cmb_gap)
+        fg.addRow("Race progress", check("race_progress", "Show a line with how far the race is", True, "Broadcast design only."))
         fg.addRow("Gate number", check("row_gate", "Show the gate number", True, "Full tower only."))
-        fg.addRow("Running style", check("row_style", "Show F / P / L / E", True, "Full tower only."))
+        fg.addRow("Running style", check("row_badge", "Show F / P / L / E", True, "Full tower only."))
         fg.addRow("Players only", check("players_only", "Hide umas without a trainer name (NPCs)", False,
                                         "Only when somebody in the race has a trainer name."))
         fg.addRow("Club", check("show_club", "Show each player's club under the name (from the pictures zip)", False,
@@ -912,7 +942,14 @@ class SettingsDialog(QDialog):
         look_tabs.addTab(self.scrolled(look), "Colours")
         look_tabs.addTab(self.scrolled(tower), "Tower")
         look_tabs.addTab(self.scrolled(boards_page), "Boards")
-        tabs.addTab(look_tabs, "Look")
+        look_page = QWidget()             # with the tower next to it, so every change shows at once
+        lr = QHBoxLayout(look_page)
+        lr.setContentsMargins(0, 0, 0, 0)
+        lr.setSpacing(16)
+        lr.addWidget(look_tabs, 1)
+        self.previews.append(preview_card(ov))
+        lr.addWidget(self.previews[-1], 0, Qt.AlignmentFlag.AlignTop)
+        tabs.addTab(look_page, "Look")
         if simple:
             look_tabs.setTabVisible(2, False)          # no boards in the simple version
 
@@ -945,7 +982,7 @@ class SettingsDialog(QDialog):
         hh = self.table.horizontalHeader()
         hh.setStretchLastSection(True)
         hh.setMinimumSectionSize(40)
-        for col, width in enumerate((112, 98, 104, 88, 46, 96)):
+        for col, width in enumerate((130, 112, 112, 90, 66, 104)):
             self.table.setColumnWidth(col, width)
         self.table.setToolTip("Click a column title to sort. Ctrl or Shift + click to pick several trainers.")
         v.addWidget(self.table, 1)
@@ -956,6 +993,7 @@ class SettingsDialog(QDialog):
             b = QPushButton(text)
             if text.startswith("Choose"):
                 b.setObjectName("primary")
+            b.setStyleSheet("padding:8px 6px;")
             b.clicked.connect(fn)
             br.addWidget(b)
         v.addLayout(br)
@@ -2055,6 +2093,7 @@ class SettingsDialog(QDialog):
         hexre = re.compile(r"^#[0-9a-fA-F]{6}$")
         shapes = {"picture_shape": ("circle", "rounded", "square"),
                   "row_style": ("default", "cards", "plain"),
+                  "skin": ("broadcast", "classic"),
                   "names": ("both", "trainer", "uma"),
                   "board_header": ("band", "line", "plain"),
                   "board_footer": ("band", "plain"),
@@ -2078,7 +2117,7 @@ class SettingsDialog(QDialog):
                 ok = isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= float(v) <= 2.0
             elif k == "font":
                 ok = isinstance(v, str)
-            elif k == "results_winner":
+            elif k in ("results_winner", "row_gate", "row_badge"):
                 ok = isinstance(v, bool)
             elif k == "pictures":
                 ok = isinstance(v, str) and v in [m for m, _ in self.ov.PICTURE_CHOICES]
@@ -2358,6 +2397,11 @@ class SettingsDialog(QDialog):
         self.cmb_rowstyle.setCurrentIndex(0)
         self.sync_widgets()
 
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        for card in self.previews:                   # a small window keeps its room for the settings
+            card.setVisible(self.width() >= 960)
+
     def show_tab(self, name):
         name = "Scoring System" if name == "Points" else name
         for i in range(self._tabs.count()):
@@ -2372,6 +2416,7 @@ class SettingsDialog(QDialog):
         if ov.racing:
             dot = "#3498db"
         self.lbl_state.setText('<span style="color:%s">&#9679;</span> %s' % (dot, ov.status_summary().replace("\n", " ")))
+        self._tabs.set_status(dot, ov.status_summary().replace("\n", " "))
         if ov.auto_hide_active():
             self.btn_show.setText("Done placing: hide the window" if ov.pinned else "Show overlay window (to place it)")
             self.note_show.setText("Hidden until a race starts, then the tower slides in. Press the button to place the window.")
@@ -2379,6 +2424,7 @@ class SettingsDialog(QDialog):
             self.btn_show.setText("Hide overlay window" if ov.isVisible() else "Show overlay window")
             self.note_show.setText("OBS can only see the window while it is shown.")
         self.btn_prev2.setText("Stop preview" if ov.preview else "Show preview race")
+        self.btn_demo.setText("Stop the demo race" if ov.demo_on else "Play a demo race (tower and boards, no game needed)")
         self.btn_board.setText("Done placing: hide the results board" if ov.board.pinned
                                else "Show results board (to place it)")
         self.btn_stand.setText("Done placing: hide the standings board" if ov.standings.pinned

@@ -1,10 +1,11 @@
 """The skill luck board: the luckiest and the unluckiest players of the race (how many of their skills
-activated). It comes in after the results board. In OBS it is its own window ("Umamusume Skill Luck (Windows)")."""
+activated). It comes in after the results board. In OBS it is its own window ("Umamusume Skill Luck (Windows)" or "... (Linux)")."""
 
 from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QFontMetrics, QPainterPath
 
 from .constants import LUCK_NAME
+from . import broadcast
 from .frameless import fit_window
 from .results_board import COL_W, FOOT_H, GUTTER, PAD, ROW_H, SUB_H, TOP_H, ResultsBoard
 
@@ -44,7 +45,9 @@ class LuckBoard(ResultsBoard):
             p.drawText(QRectF(x + 8, TOP_H, COL_W - 16, SUB_H),
                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, label)
             for r, ent in enumerate([e for e in self.entries if e["side"] == side]):
-                self.draw_entry(p, ent, x, TOP_H + SUB_H + r * ROW_H, tc, sc, ac, QColor(col))
+                p.save()
+                self.draw_entry(p, ent, self.enter(p, r * 2 + c, x), TOP_H + SUB_H + r * ROW_H, tc, sc, ac, QColor(col))
+                p.restore()
 
     def draw_entry(self, p, ent, x, y, tc, sc, ac, col=None):
         ov, h = self.ov, ent["h"]
@@ -53,7 +56,10 @@ class LuckBoard(ResultsBoard):
         row.addRoundedRect(QRectF(x, y, COL_W, rh), 6, 6)
         bg = QColor(tc)
         bg.setAlpha(20)
-        p.fillPath(row, bg)
+        if ov.broadcast():
+            broadcast.draw_row(p, QRectF(x, y, COL_W, rh), tc, col)
+        else:
+            p.fillPath(row, bg)
         strip = QPainterPath()
         strip.addRoundedRect(QRectF(x, y + 5, 3.5, rh - 10), 1.75, 1.75)
         p.fillPath(strip, col)

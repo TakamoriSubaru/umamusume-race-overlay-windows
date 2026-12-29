@@ -4,6 +4,7 @@ import json
 import os
 import time
 
+from .config import read_json, write_json
 
 
 class PlayersDB:
@@ -17,8 +18,7 @@ class PlayersDB:
 
     def _load(self):
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
-                d = json.load(f)
+            d = read_json(self.path, {})
             self.data = d if isinstance(d, dict) else {}
             self._mtime = os.path.getmtime(self.path)
         except Exception:
@@ -84,10 +84,7 @@ class PlayersDB:
 
     def save(self):
         try:
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(self.data, f, indent=2, ensure_ascii=False)
-            os.replace(tmp, self.path)
+            write_json(self.path, self.data)
             self._mtime = os.path.getmtime(self.path)
         except Exception as e:
             print("could not save players.json:", e)
@@ -155,8 +152,7 @@ class UmasDB:
         self.path = path
         self.data = {}          # "100101" -> {"name": "...", "chara_id": 1001, "seen": 3}
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                d = json.load(f)
+            d = read_json(path, {})
             if isinstance(d, dict):
                 self.data = {str(k): v for k, v in d.items() if isinstance(v, dict)}
         except Exception:
@@ -164,11 +160,7 @@ class UmasDB:
 
     def save(self):
         try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(self.data, f, indent=2, ensure_ascii=False)
-            os.replace(tmp, self.path)
+            write_json(self.path, self.data)
         except Exception as e:
             print("could not save umas.json:", e)
 
@@ -340,8 +332,7 @@ class OutfitsDB:
         self.data = {}          # "105840" -> {"uma": "Meisho Doto", "label": "Halloween", "card": 105802}
         self.titles = None      # CardTitles: the official outfit names, when umdb.json is found
         try:
-            with open(path, "r", encoding="utf-8") as f:
-                d = json.load(f)
+            d = read_json(path, {})
             if isinstance(d, dict):
                 self.data = {str(k): v for k, v in d.items() if isinstance(v, dict)}
         except Exception:
@@ -349,11 +340,7 @@ class OutfitsDB:
 
     def save(self):
         try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(self.data, f, indent=2, ensure_ascii=False)
-            os.replace(tmp, self.path)
+            write_json(self.path, self.data)
         except Exception as e:
             print("could not save outfits.json:", e)
 

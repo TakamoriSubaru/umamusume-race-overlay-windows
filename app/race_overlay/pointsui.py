@@ -145,6 +145,24 @@ def paint_icon(p, kind, rect, color=None, accent=None):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QBrush(accent))
         p.drawEllipse(P(33, 16), 3, 3)
+    elif kind == "home":
+        p.setPen(_pen(color, 4))
+        p.drawPolyline(QPolygonF([P(5, 24), P(24, 7), P(43, 24)]))
+        p.drawPolyline(QPolygonF([P(11, 22), P(11, 41), P(37, 41), P(37, 22)]))
+    elif kind == "sliders":
+        p.setPen(_pen(color, 4))
+        for y, x in ((11, 32), (24, 15), (37, 27)):
+            p.drawLine(P(6, y), P(42, y))
+            p.setBrush(QBrush(dark))
+            p.drawEllipse(P(x, y), 5, 5)
+    elif kind == "help":
+        p.setPen(_pen(color, 4))
+        p.drawEllipse(P(24, 24), 19, 19)
+        f = QFont()
+        f.setBold(True)
+        f.setPixelSize(27)
+        p.setFont(f)
+        p.drawText(QRectF(4, 4, 40, 40), "?", QTextOption(Qt.AlignmentFlag.AlignCenter))
     elif kind == "arrow":
         p.setPen(_pen(color, 3))
         p.drawLine(P(8, 24), P(38, 24))

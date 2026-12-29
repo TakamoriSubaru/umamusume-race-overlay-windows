@@ -132,8 +132,9 @@ class WelcomeDialog(QDialog):
              "windowed</i>. A true fullscreen game hides the overlay.", []),
             ("See the tower",
              "Press <b>Show preview race</b>: the tower runs with made-up umas, so you can see how it looks. "
-             "Then press <b>Show overlay window</b> so OBS can see it.", [
-                 ("Show preview race", shot), ("Show overlay window", lambda: ov.set_overlay_visible(True))]),
+             "Then press <b>Show overlay window</b> so OBS can see it.<br><br><b>Play a demo race</b> plays a whole race "
+             "with the boards that come after it.", [
+                 ("Show preview race", shot), ("Play a demo race", ov.play_demo), ("Show overlay window", lambda: ov.set_overlay_visible(True))]),
             ("Put it in OBS",
              "In OBS press <b>+</b> under <i>Sources</i>, choose <b>%s</b> and pick the window named<br>"
              "<b>%s</b>.<br><br>Move and resize the tower in your scene. It slides in when a race starts and "

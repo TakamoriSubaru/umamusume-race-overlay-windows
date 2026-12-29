@@ -6,8 +6,8 @@ import tempfile
 
 
 IS_WINDOWS = sys.platform == "win32"
-PLATFORM = "Windows"                                 # shown in the window names (this is the Windows project)
-REPO = "TakamoriSubaru/umamusume-race-overlay-windows"
+PLATFORM = "Windows" if IS_WINDOWS else "Linux"      # shown in the window names
+REPO = "TakamoriSubaru/umamusume-race-overlay-" + PLATFORM.lower()
 RELEASES_URL = "https://github.com/%s/releases/latest" % REPO
 FROZEN = bool(getattr(sys, "frozen", False))         # True in the packaged Windows program (.exe)
 TMP_DIR = tempfile.gettempdir() if IS_WINDOWS else "/tmp"     # logs and the "server started" marker
@@ -22,7 +22,7 @@ LUCK_NAME = "Umamusume Skill Luck (%s)" % PLATFORM        # window name of the s
 RESULTS_NAME = "Umamusume Race Results (%s)" % PLATFORM   # window name of the results board (pick it in OBS)
 
 
-APP_VERSION = "2.9.2"
+APP_VERSION = "3.0.0"
 
 
 SLIDE_SECONDS = 0.45       # how long the tower takes to slide in / out
@@ -115,10 +115,12 @@ DEFAULT_SETTINGS = {
     "sheet_write_auto": False,   # send every counted race by itself
     "seen_version": "",          # the last version whose "What's new" window was shown
     "update_skip": "",           # a version number you chose "Skip this version" for
-    "update_url": "https://github.com/TakamoriSubaru/umamusume-race-overlay-windows/releases/latest/download/latest.json",  # "Check online" link
+    "update_url": RELEASES_URL + "/download/latest.json",  # "Check online" link
     "default_faces": True,     # use the faces found in Race Overlay when you have not chosen a picture
+    "skin": "classic",         # the design on stream: "classic" or "broadcast" (slanted blocks, own font, progress line)
+    "race_progress": True,     # broadcast: the line under the tower header that shows how far the race is
     "row_gate": True,          # tower row: the gate number badge (full tower)
-    "row_style": True,         # tower row: the running style badge F / P / L / E (full tower)
+    "row_badge": True,         # tower row: the running style badge F / P / L / E (full tower)
     "row_gap": "both",         # tower row: "both" (seconds and length), "time", "length" or "none"
     "header_scale": 1.0,       # size of the tower header (track info + clock) on its own, 1.0 = normal
     "header_font": "",         # font of the tower header ("" = the main font)
@@ -255,8 +257,8 @@ THEME_PRESETS = {
 
 
 # the settings that make up "my look" (Save my look / Load a look in the Look tab)
-LOOK_KEYS = ("bg", "bg_opacity", "text_color", "sub_color", "accent", "text_scale", "font",
-             "header_scale", "header_font", "header_color", "racer_font", "racer_scale", "racer_color", "header_clock", "show_club", "name_source", "podium_1", "podium_2", "podium_3", "picture_shape", "row_style", "pictures", "names",
+LOOK_KEYS = ("skin", "bg", "bg_opacity", "text_color", "sub_color", "accent", "text_scale", "font",
+             "header_scale", "header_font", "header_color", "racer_font", "racer_scale", "racer_color", "header_clock", "show_club", "name_source", "podium_1", "podium_2", "podium_3", "picture_shape", "row_style", "row_gate", "row_badge", "pictures", "names",
              "board_header", "board_footer", "results_style", "results_columns", "results_winner")
 
 

@@ -33,11 +33,11 @@ Windows may say *Windows protected your PC* because the program is not signed. C
 
 A **welcome guide** asks what you want to show: *Just the tower*, *Tower and results*, *Points for every player*, *Team match (draft)* or *Everything at once*, and the tower size (full or small corner). It switches the right boards on and lists what to do next. You can change it any time in the **Home tab, Setup**. Colours, fonts, window position and folders are never changed by a setup.
 
-1. Put the original **Race Overlay** folder (the one with `Race Overlay.exe`) in your Documents, Downloads or Desktop folder. The overlay finds it, starts its server once Uma Musume is running (and again until the server has found the game), and closes it when you quit. Somewhere else? Choose the folder in **Home tab, More**. If it is missing, the overlay keeps looking and the **Help tab** says so.
+1. Keep the `Server Files` folder from the zip next to `UmaRaceOverlay.exe`. The overlay starts its server once Uma Musume is running and closes it when you quit. If you use another copy of Race Overlay, choose its folder in **Home, More**.
 2. Start Uma Musume. The dot in the Home tab turns green when everything is ready.
-3. Press **Show preview race** to see the tower with made-up umas.
+3. No game at hand? Press **Play a demo race** to see the tower and your boards.
 
-> Race Overlay is a separate community program. It is **not** included here and this project never changes or redistributes it.
+> Race Overlay is a separate community program. It is in the release zip but not in this repository, and this project never changes it.
 
 ## 🎥 Use it in OBS
 
@@ -119,7 +119,7 @@ The first time you start the program, a guide asks which version you want and th
 
 ---
 
----
+**Design:** *Classic* (the default) or *Broadcast*: slanted place blocks, its own font and a line that shows how far the race is. Choose it in **Look > Colours > Design**. The progress line can be switched off in the Tower options.
 
 ## 🏁 Results board
 
@@ -207,3 +207,5 @@ This is an unofficial fan project and is not affiliated with Cygames. It does no
 That commits, tags `vX.Y.Z` and pushes. GitHub then builds the program on a Windows machine, runs `app/smoke_test.py`, and publishes `UmaRaceOverlay-Windows-X.Y.Z-DOWNLOAD-THIS.zip` and `latest.json` as a Release, with the changelog text as the release notes. You can test the build without a release in the **Actions** tab (*Release*, *Run workflow*).
 
 Run the headless test yourself: `pip install PyQt6 pillow` then `python app/smoke_test.py`.
+
+The folder `app/race_overlay` is the same in the Windows and the Linux repository: change it in one, copy it to the other. The font (Barlow Semi Condensed) is under the SIL Open Font License, see `app/race_overlay/fonts/OFL.txt`.

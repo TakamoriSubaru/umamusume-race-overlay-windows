@@ -46,6 +46,7 @@ class SseThread(QThread):
     def run(self):
         was_running = False
         left_at = None
+        quiet = False
         while not self._stop:
             if self.game_match:
                 if self._game_gone():
@@ -60,9 +61,12 @@ class SseThread(QThread):
                     continue
                 was_running = True
                 left_at = None
+            connected = False
             try:
-                self.status.emit("Connecting to Race Overlay server...\n(it starts a bit after the game)")
+                if not quiet:
+                    self.status.emit("Connecting to Race Overlay server...\n(it starts a bit after the game)")
                 with urllib.request.urlopen(self.base + "/events", timeout=30) as resp:
+                    connected = True
                     self.status.emit("Connected. Waiting for a race...")
                     buf = []
                     last_check = time.monotonic()
@@ -83,7 +87,10 @@ class SseThread(QThread):
                             if d.startswith(" "):
                                 d = d[1:]
                             buf.append(d)
-            except Exception:
+            except Exception as e:
+                quiet = connected and isinstance(e, TimeoutError)
+                if quiet:               # nothing was sent for a while (no race): not an error, listen again at once
+                    continue
                 if IS_WINDOWS:
                     self.status.emit("Race Overlay server not reachable yet.\nIs the Race Overlay folder found?\n"
                                      "(Help tab shows why)")

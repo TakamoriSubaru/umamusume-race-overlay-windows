@@ -5,10 +5,10 @@ Only players that are on a team can score. Everybody else (NPCs, players of nobo
 "the next eligible finisher takes the placement" happens by itself. Everything is saved in match.json."""
 
 import csv
-import json
 import os
 import time
 
+from .config import read_json, write_json
 from .constants import CONFIG_DIR
 from .scoring import ScoreBook, norm_name
 
@@ -76,10 +76,8 @@ class Match:
     def load(self):
         if not self.path:
             return
-        try:
-            with open(self.path, "r", encoding="utf-8") as f:
-                d = json.load(f)
-        except Exception:
+        d = read_json(self.path)
+        if not isinstance(d, dict):
             return
         try:
             for i, t in enumerate((d.get("teams") or [])[:2]):
@@ -97,12 +95,8 @@ class Match:
         if not self.path:
             return
         try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"teams": self.teams, "target": self.target, "points": self.points,
-                           "races": self.races}, f, indent=1, ensure_ascii=False)
-            os.replace(tmp, self.path)
+            write_json(self.path, {"teams": self.teams, "target": self.target, "points": self.points,
+                                   "races": self.races}, indent=1)
         except Exception as e:
             print("could not save match.json:", e)
 

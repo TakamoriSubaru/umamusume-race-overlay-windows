@@ -9,6 +9,7 @@ import os
 import time
 import unicodedata
 
+from .config import read_json, write_json
 from .constants import CONFIG_DIR
 
 SCORES_FILE = os.path.join(CONFIG_DIR, "scores.json")
@@ -55,20 +56,15 @@ class ScoreBook:
         self.load()
 
     def load(self):
+        d = read_json(self.path, {})
         try:
-            with open(self.path, "r", encoding="utf-8") as f:
-                d = json.load(f)
             self.races = [r for r in d.get("races", []) if isinstance(r, dict) and r.get("results")]
         except Exception:
             self.races = []
 
     def save(self):
         try:
-            os.makedirs(os.path.dirname(self.path), exist_ok=True)
-            tmp = self.path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"races": self.races}, f, indent=1, ensure_ascii=False)
-            os.replace(tmp, self.path)
+            write_json(self.path, {"races": self.races}, indent=1)
         except Exception as e:
             print("could not save scores.json:", e)
 

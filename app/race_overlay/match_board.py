@@ -1,11 +1,12 @@
 """The match board: the score of a team match (draft), race by race, and the umas each team drafted.
 It comes in after the results board and stays until the next race. In OBS it is its own window
-("Umamusume Match (Windows)")."""
+("Umamusume Match (Windows)" or "... (Linux)")."""
 
 from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QFontMetrics, QPainterPath, QPen
 
 from .constants import MATCH_NAME
+from . import broadcast
 from .frameless import fit_window
 from .results_board import COL_W, FOOT_H, GUTTER, PAD, SUB_H, TOP_H, ResultsBoard
 
@@ -133,7 +134,10 @@ class MatchBoard(ResultsBoard):
         p.fillPath(card, bg)
         tint = QColor(col)
         tint.setAlpha(34)
-        p.fillPath(card, tint)
+        if self.ov.broadcast():
+            p.fillPath(card, broadcast.fade(col, 95, 12, x, x + COL_W))
+        else:
+            p.fillPath(card, tint)
         p.fillRect(QRectF(x + 10, y, COL_W - 20, 4), col)
         if winner:
             p.setPen(QPen(QColor(ac), 2))

@@ -1,1 +1,1 @@
-"""Umamusume Race Overlay (Windows) - the program, split into small modules."""
+"""Umamusume Race Overlay (Windows and Linux) - the program, split into small modules."""
