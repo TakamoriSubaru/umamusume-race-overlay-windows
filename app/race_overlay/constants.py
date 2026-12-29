@@ -117,7 +117,7 @@ DEFAULT_SETTINGS = {
     "update_skip": "",           # a version number you chose "Skip this version" for
     "update_url": RELEASES_URL + "/download/latest.json",  # "Check online" link
     "default_faces": True,     # use the faces found in Race Overlay when you have not chosen a picture
-    "skin": "broadcast",       # "broadcast" (3.0: slanted blocks, own font, progress line) or "classic" (as before)
+    "skin": "classic",         # the design on stream: "classic" or "broadcast" (slanted blocks, own font, progress line)
     "race_progress": True,     # broadcast: the line under the tower header that shows how far the race is
     "row_gate": True,          # tower row: the gate number badge (full tower)
     "row_badge": True,         # tower row: the running style badge F / P / L / E (full tower)

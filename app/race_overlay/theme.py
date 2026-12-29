@@ -51,9 +51,13 @@ QDialog, QMessageBox, QInputDialog, QFileDialog, QColorDialog { background: %(bg
 QWidget { color: %(text)s; font-size: 13px; }
 QToolTip { background: %(card2)s; color: %(text)s; border: 1px solid %(pink)s; padding: 4px; }
 QLabel { background: transparent; }
+QFrame#sidebar { background: #0b0c12; border: none; border-right: 1px solid %(line)s; }
+QFrame#card { background: %(card)s; border: 1px solid %(line)s; border-radius: 10px; }
+QPushButton#quiet { background: transparent; border: 1px solid %(line)s; color: %(sub)s; padding: 6px; }
+QPushButton#quiet:hover { color: #ffc2dc; border-color: %(pink)s; }
 QScrollArea { background: transparent; border: none; }
 QScrollArea > QWidget > QWidget { background: transparent; }
-QTabWidget::pane { border: 1px solid %(line)s; border-radius: 10px; background: #14151f; top: -1px; }
+QTabWidget::pane { border: none; border-top: 1px solid %(line)s; background: transparent; top: -5px; padding-top: 6px; }
 QTabBar { background: transparent; }
 QTabBar::tab { background: transparent; color: %(sub)s; padding: 7px 11px; margin: 0 2px 4px 0;
                border: none; border-bottom: 3px solid transparent; font-weight: 700; font-size: 13px; }

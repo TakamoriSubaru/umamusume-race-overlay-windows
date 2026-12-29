@@ -92,6 +92,39 @@ def test_update_takes_the_fonts():
     assert update_key("x/race_overlay/other/evil.py") is None
 
 
+def test_preview_leaves_the_real_race_alone(app, make_overlay):
+    from race_overlay.appui import TowerPreview
+    w = ready(make_overlay())
+    w.compute(5.0)
+    before = {k: getattr(w, k) for k in TowerPreview.STATE}
+    for skin in ("classic", "broadcast"):
+        for style in ("full", "compact"):
+            w.set_setting("skin", skin)
+            w.set_setting("tower_style", style)
+            before = {k: getattr(w, k) for k in TowerPreview.STATE}
+            pv = TowerPreview(w)
+            pv.resize(246, 300)
+            pv.fit()
+            assert not pv.grab().isNull()
+            assert all(getattr(w, k) is before[k] or getattr(w, k) == before[k] for k in TowerPreview.STATE)
+
+
+def test_small_window_hides_the_preview(app, make_overlay):
+    w = make_overlay()
+    w.open_settings()
+    w.dialog.resize(1100, 700)
+    app.processEvents()
+    assert not w.dialog.previews[0].isHidden()
+    w.dialog.resize(900, 600)
+    app.processEvents()
+    assert w.dialog.previews[0].isHidden()
+    w.dialog.close()
+
+
+def test_design_on_stream_is_classic_by_default(make_overlay):
+    assert not make_overlay().broadcast()
+
+
 windows = pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 
 

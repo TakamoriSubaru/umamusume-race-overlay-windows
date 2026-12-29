@@ -659,7 +659,7 @@ class OverlayWidget(FramelessMixin, QWidget):
         return c if c.isValid() else QColor(self.s["text_color"])
 
     def broadcast(self):
-        return self.s.get("skin", "broadcast") != "classic"
+        return self.s.get("skin", "classic") == "broadcast"
 
     def fnt(self, px, bold=False, mono=False, board=None):
         """A font that follows the Settings window (family + size %), or the header / racer font of the part being drawn."""
@@ -756,10 +756,7 @@ class OverlayWidget(FramelessMixin, QWidget):
             path.addRoundedRect(QRectF(0, 0, lw, min(lh, need_h)), 10, 10)
             p.fillPath(path, panel)
 
-        self.draw_header(p, lw)
-        if self.broadcast() and self.hh and self.s.get("race_progress", True) and self.race_total > 0:
-            broadcast.draw_progress(p, 4, self.hh - 4, lw - 8, self.lead_dist / self.race_total,
-                                    QColor(s["text_color"]), QColor(s["accent"]))
+        self.draw_top(p, lw)
         p.save()
         # only the rows that are shown: a uma that drops out of the top N slides out under the clip edge
         p.setClipRect(QRectF(0, self.hh, lw, max(0.0, min(lh - self.hh, rows * self.rh))))
@@ -812,6 +809,13 @@ class OverlayWidget(FramelessMixin, QWidget):
         p.setFont(self.fnt(15 if self.compact() else 20, True, mono=True)); p.setPen(tc)
         self.draw_clock(p, QRectF(8, 0, lw - 16, hh))
         self.header_line(p, lw, hh)
+
+    def draw_top(self, p, lw):
+        """The header, and in the Broadcast design the progress line under it."""
+        self.draw_header(p, lw)
+        if self.broadcast() and self.hh and self.s.get("race_progress", True) and self.race_total > 0:
+            broadcast.draw_progress(p, 4, self.hh - 4, lw - 8, self.lead_dist / self.race_total,
+                                    QColor(self.s["text_color"]), QColor(self.s["accent"]))
 
     def draw_header(self, p, lw):
         mode = self.s.get("tower_header", "both")

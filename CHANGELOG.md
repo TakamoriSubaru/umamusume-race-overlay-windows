@@ -2,9 +2,9 @@
 
 ## 3.0.0
 
-- **New design: Broadcast.** The tower, all boards and the settings window look like a TV race graphic, with their own font. Your colours stay. *Look > Colours > Design > Classic* brings the old one back.
-- **Race progress line** under the tower header, with the metres to go. The header lights up in the last spurt.
-- **Rows come in one by one** on the results, standings and luck boards, and glow for a moment when a uma gains or loses a place.
+- **New app window.** The pages are in a sidebar, and Home shows at the top if everything works. The overlay on your stream looks the same as before.
+- **Live preview.** Home and Look show the tower next to the settings, so you see every change at once.
+- **New: Broadcast design for the overlay, if you want it.** Slanted place blocks, its own font, a line with how far the race is, and rows that come in one by one. Choose it in *Look > Colours > Design*.
 - **Lighter on your PC.** Rows and pictures are only drawn again when something in them changes, and it rests while no race runs.
 - **Gaps change 10 times a second** instead of 60, so you can read them.
 - **Lighter on the game (Windows).** It no longer starts a helper program every two seconds to see if the game runs.

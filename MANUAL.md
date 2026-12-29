@@ -121,7 +121,7 @@ The first time you start the program, a guide asks which version you want and th
 
 ---
 
-**Design:** *Broadcast* (the look since 3.0: slanted place blocks, its own font and a line that shows how far the race is) or *Classic*. Choose it in **Look > Colours > Design**. The progress line can be switched off in the Tower options.
+**Design:** *Classic* (the default) or *Broadcast*: slanted place blocks, its own font and a line that shows how far the race is. Choose it in **Look > Colours > Design**. The progress line can be switched off in the Tower options.
 
 ## 🏁 Results board
 
