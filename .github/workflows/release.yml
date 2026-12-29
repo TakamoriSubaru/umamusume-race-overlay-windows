@@ -80,7 +80,7 @@ jobs:
           $name = "race-overlay-windows-$ver"                          # the folder inside the zips
           $full = "UmaRaceOverlay-Windows-$ver-DOWNLOAD-THIS"            # the zip people download
           $upd = "UmaRaceOverlay-Windows-$ver-auto-update-only"          # only the program's "Update now" uses it
-          Copy-Item app/icon.png, README.md, CHANGELOG.md dist/UmaRaceOverlay/
+          Copy-Item app/icon.png, README.md, MANUAL.md, GUIDE.md, CHANGELOG.md dist/UmaRaceOverlay/
           Rename-Item -Path dist/UmaRaceOverlay -NewName $name
           # the smaller zip that "Update now" in the program downloads (the same, without the server files)
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$upd.zip"
