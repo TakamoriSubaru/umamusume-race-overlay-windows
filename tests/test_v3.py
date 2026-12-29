@@ -121,6 +121,52 @@ def test_small_window_hides_the_preview(app, make_overlay):
     w.dialog.close()
 
 
+def run_demo(w, monkeypatch, app):
+    """Play the demo with a clock of our own. Returns the seconds each board was first seen at."""
+    from race_overlay import overlay_widget
+    clock = [1000.0]
+    monkeypatch.setattr(overlay_widget.time, "monotonic", lambda: clock[0])
+    w.set_level("tournament", rebuild=False)
+    w._last_tick = clock[0]
+    w.play_demo()
+    w._demo_timer.stop()
+    seen = {}
+    for i in range(900):
+        clock[0] += 0.1
+        if w.demo_on:
+            w.demo_step()
+        w.tick()
+        for name in ("board", "standings", "luck", "mboard"):
+            if getattr(w, name).isVisible():
+                seen.setdefault(name, i / 10.0)
+    return seen
+
+
+def test_demo_shows_the_boards_and_saves_nothing(app, make_overlay, monkeypatch, tmp_path):
+    w = make_overlay({"luck_board": True})
+    seen = run_demo(w, monkeypatch, app)
+    assert set(seen) == {"board", "standings", "luck"} and seen["board"] < seen["luck"] < seen["standings"]
+    assert w.standings.rows[0]["score"] > w.standings.rows[-1]["score"]
+    assert not w.book.races and not (tmp_path / "race-data.jsonl").exists() and w.sheet_last is None
+    assert not w.demo_on and not w.racing
+    w.set_standings_pinned(True)                    # the made-up points are gone again
+    assert w.standings.demo is None
+
+
+def test_demo_with_a_team_match(app, make_overlay, monkeypatch):
+    w = make_overlay({"match_mode": True})
+    assert "mboard" in run_demo(w, monkeypatch, app) and not w.match.races
+
+
+def test_a_real_race_stops_the_demo(make_overlay):
+    w = make_overlay()
+    w.play_demo()
+    w.on_clock({"active": False})
+    assert w.demo_on                                # the idle clock of the server does not
+    w.on_race({"replay": ""}, {})
+    assert not w.demo_on
+
+
 def test_design_on_stream_is_classic_by_default(make_overlay):
     assert not make_overlay().broadcast()
 

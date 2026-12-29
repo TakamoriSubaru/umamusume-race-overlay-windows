@@ -83,12 +83,16 @@ class StandingsBoard(ResultsBoard):
         self.set_rows(entries)
         self.footer = footer or ""
 
+    demo = None               # made-up rows while a demo race is shown
+
     def local_rows(self):
+        if self.demo:
+            return self.demo
         book = getattr(self.ov, "book", None)
         return book.totals() if book else []
 
     def use_sheet(self):
-        return self.ov.s.get("standings_mode") == "sheet"
+        return not self.demo and self.ov.s.get("standings_mode") == "sheet"
 
     def refresh(self, force=False):
         """Local: read the score book. Sheet: download in the background (never freezes the overlay)."""
@@ -148,6 +152,8 @@ class StandingsBoard(ResultsBoard):
         self._after_job()
 
     def auto_footer(self):
+        if self.demo:
+            return "DEMO"
         if self.use_sheet():
             v = view_title(self.ov.s.get("standings_view", "plain"))
             return v.upper() if v and self.ov.s.get("standings_view") != "plain" else "FROM THE SHEET"
@@ -158,19 +164,22 @@ class StandingsBoard(ResultsBoard):
     def hold_forever(self):
         return True
 
-    def present(self, entries=None, footer="", delay=0.0):
+    def present(self, entries=None, footer="", delay=0.0, demo=None):
         """Show the board `delay` seconds from now; it stays until the next race starts."""
+        self.demo = demo
         self.refresh(force=True)
         self.pending_at = time.monotonic() + max(0.0, delay)
         self.deadline = None
 
     def show_now(self):
         """'Show standings now': in right away, stays until the next race starts."""
+        self.demo = None
         self.refresh(force=True)
         self.pending_at = time.monotonic()
         self.deadline = None
 
     def set_pinned(self, on, sample=None):
+        self.demo = None
         if on:
             self.refresh(force=True)
             if not self.rows and sample:

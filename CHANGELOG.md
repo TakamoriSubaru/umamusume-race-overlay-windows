@@ -4,6 +4,7 @@
 
 - **New app window.** The pages are in a sidebar, and Home shows at the top if everything works. The overlay on your stream looks the same as before.
 - **Live preview.** Home and Look show the tower next to the settings, so you see every change at once.
+- **Play a demo race.** One button on Home plays a whole made-up race with all your boards, to set up OBS without the game. Nothing is saved.
 - **New: Broadcast design for the overlay, if you want it.** Slanted place blocks, its own font, a line with how far the race is, and rows that come in one by one. Choose it in *Look > Colours > Design*.
 - **Lighter on your PC.** Rows and pictures are only drawn again when something in them changes, and it rests while no race runs.
 - **Gaps change 10 times a second** instead of 60, so you can read them.

@@ -1,81 +1,82 @@
-# Install and use guide (Windows)
+# Setup guide (Windows)
 
-For tournaments who want the Uma Musume race tower and boards in OBS. No Python and no installer needed.
+From download to stream in about ten minutes. No Python and no installer needed.
 
-## 1. Download
+## 1. Download and start
 
-1. Open the **[latest release](../../releases/latest)**.
-2. Under **Assets**, click **`UmaRaceOverlay-Windows-X.Y.Z-DOWNLOAD-THIS.zip`**. It has everything, including the server. (Do not click "Source code".)
-3. Right click the zip, **Extract All...**, and choose a folder such as `Documents`.
-   Do not start the program from inside the zip.
+1. Open the **[latest release](../../releases/latest)** and download the zip that ends in **`DOWNLOAD-THIS.zip`**. It has everything, including the server that reads the race (`Server Files`).
+2. Right click the zip, choose **Extract All...** and pick a folder, for example *Documents*. Do not start the program from inside the zip.
+3. Double click **`UmaRaceOverlay.exe`**. If Windows says *Windows protected your PC*, press **More info** and then **Run anyway**: the program is not signed.
+4. Choose what you want to show. You can change it at any time.
 
-## 2. Race Overlay (needed for live races: this is the server)
+## 2. Try it without the game
 
-**Nothing to do here:** the zip you downloaded already has the server files inside, in the `Server Files` folder next to `UmaRaceOverlay.exe`. Skip to step 3.
+On the Home page press **Play a demo race**. A made-up race runs from start to finish with every board you have switched on, exactly as it will look on stream. Nothing is saved or counted. Press the button again to stop it.
 
-The overlay reads live race data from the separate community tool **Race Overlay** (not included here).
-Put its folder (the one with `Race Overlay.exe` and `resources`) **next to `UmaRaceOverlay.exe`**, or in your **Documents**, **Downloads** or **Desktop** folder. The overlay finds it in a few seconds (no restart) and starts its server when Uma Musume runs. The Help tab says what it sees.
-Without it the overlay gets no live race data.
+![Home page](.github/docs/settings-home.png)
 
-## 3. Start it
+## 3. Add it to OBS
 
-1. Open the extracted folder and double click **`UmaRaceOverlay.exe`**.
-2. If Windows says **Windows protected your PC**: click **More info**, then **Run anyway**. (The program is not signed.)
-3. A welcome guide opens. Pick what you want to show (*Tower and results* suits most people) and the tower size.
-4. Press **Show preview race** to see the tower with made-up umas.
+The tower and every board are separate windows, so you can place each one where you like.
 
-## 4. Add it to OBS
+1. In OBS press **+** under *Sources* and choose **Window Capture**. Set *Capture Method* to **Windows 10 (1903 and up)**.
+2. Pick the window **Umamusume Race Overlay (Windows)**. The Home page has a button that copies this name.
+3. Add one more source for each board you use:
 
-1. In OBS: **Sources +**, **Window Capture**.
-2. Set **Capture Method** to **Windows 10 (1903 and up)**.
-3. Window: **Umamusume Race Overlay (Windows)**.
-4. The boards are separate windows. Add one more Window Capture for each board you use:
-   *Umamusume Race Results (Windows)*, *Umamusume Standings (Windows)*, *Umamusume Skill Luck (Windows)*, *Umamusume Match (Windows)*.
-5. In the overlay, Home tab, press **Show overlay window** so OBS can see it, and use the *Show ... board (to place it)* buttons to put each board where you want it.
+| Board | Window name |
+| --- | --- |
+| Results | Umamusume Race Results (Windows) |
+| Standings | Umamusume Standings (Windows) |
+| Skill luck | Umamusume Skill Luck (Windows) |
+| Team match | Umamusume Match (Windows) |
 
-Black or solid background in OBS? Start the program with `--chroma` (right click your shortcut, Properties, add ` --chroma` at the end of *Target*) and add a **Chroma Key** filter in OBS.
+A window that is hidden is not in OBS's list. Press **Show overlay window** on the Home page first, and open *Place the boards on screen* there for the boards. Drag each window where you want it, then press the same button again to hide it. Then press **Play a demo race** and check your scene.
 
-## 5. Play
+**Black or solid background?** Start the program with `--chroma` (right click your shortcut, *Properties*, add ` --chroma` at the end of *Target*) and add a **Chroma Key** filter (green) to the source.
 
-1. Start **Uma Musume**. The overlay waits for it and starts Race Overlay's server by itself. The dot in the Home tab turns **green** when it is ready.
-2. Run a race. The tower slides in, then the boards after the race.
-3. Want only the tower? Tick **Simple version** at the top of the Home tab.
+## 4. Race
 
-Use *Windowed* or *Borderless windowed* in the game's graphics settings. A true fullscreen game hides windows that stay on top.
+1. In the game's graphics settings use *Windowed* or *Borderless windowed*.
+2. Start **Uma Musume**. The overlay starts the server by itself, and the dot on the Home page turns **green** when it is ready.
+3. Run a race. The tower slides in, and the boards follow after the finish.
 
-## 6. Pictures of umas and players
+## 5. Make it yours
 
-The release does not contain pictures (the uma art belongs to Cygames). If someone gave you a **pictures zip**:
-People tab, **Players**, **Import pictures zip...**, choose the zip. The program restarts and shows them.
-To share your own pictures: **Save my pictures as a zip...** and send the file privately (not on GitHub).
+- **What to show:** Home page, *Tower*, *Advanced* or *Tournament*, and *Setup* for ready-made choices.
+- **Colours and design:** Look page. The preview next to it shows every change at once.
+- **Pictures:** People page. Add one picture per player, or press **Import pictures zip...** if someone gave you a zip. The download has no uma pictures, because the art belongs to Cygames.
 
-## 7. Change what is shown
+## 6. For tournaments (optional)
 
-Home tab, **Setup**: *Just the tower*, *Tower and results*, *Points for every player*, *Team match (draft)*, *Everything at once*.
-The other tabs change looks, timing and the points or team rules.
+**Points:** the program counts them by itself. To read them from your own Google Sheet, open *Scoring System > Points*, choose **My Google Sheet** and follow the pictures.
 
-## 7b. Send the placings to your Google Sheet (optional, for the sheet owner)
+**Fill in your sheet by itself:** open *Scoring System > Sheet filler*. This is for the owner of the sheet, and you do it once.
 
-The program can write each player's placing into your Google Sheet after every race. Your own formulas then work out the points. It needs a small script in the sheet. You do this once:
+1. Press **Copy the script**. Your secret code is already in it.
+2. In the Google Sheet open **Extensions > Apps Script**, delete what is there, paste the script and save.
+3. Press **Deploy > New deployment**, choose the type **Web app**, set *Execute as* to **Me** and *Who has access* to **Anyone**, and press **Deploy**.
+4. Paste the **Web app** link (it ends in `/exec`) into the program, choose the round and press **Test the link**.
+5. Tick **Send every finished race by itself**. Without internet a race waits and is sent later.
 
-1. In the program open **Settings > Points** and press **Copy the script** (in *Send placings to the Google Sheet*).
-2. Open your Google Sheet. Go to **Extensions > Apps Script**. Delete the text that is there and paste the script (Ctrl+V).
-3. In the first lines change `CHANGE-ME` to a secret code of your own (letters and numbers). Press the save icon.
-4. Press **Deploy > New deployment**. Click the gear and pick **Web app**. Set *Execute as*: **Me** and *Who has access*: **Anyone**. Press **Deploy** and allow access when Google asks.
-5. Copy the **Web app** link (it ends in `/exec`). Paste it in the program under *Web app link*, type the same secret code, choose the **Round** and press **Test the link**.
-6. Tick **Send every finished race by itself**, or press **Send the last race now** after a race.
+It only fills *Placing* cells that are still empty. Keep the link and the code private.
 
-The script looks for the group of the race in the tab *Group Stage Round N* (Trainer / Placing columns) and fills the *Placing* cells that are still empty. A placing that is already there is never changed, and previews or old race files are never sent. If you change the script later, use **Deploy > Manage deployments > Edit > New version**, so the link stays the same. Keep the link and the secret code private.
+**Team match:** Draft page. **Skills spreadsheet:** Data page.
 
-## 7c. Skills of every race (spreadsheet)
+## 7. Update
 
-The program saves the results and the skills of every real race on your computer (not previews or old files). In **Settings > Data** (the box *Skills of every race*) press **Save the last race (.xlsx)...** for one race (every skill, how many umas brought it and who), or **Save all races (.xlsx)...** for everything. The file of all races has four sheets: *Races*, *Runners*, *Skills* (one row per skill: equipped or not, the time and place in the race where it activated, its condition) and *Skill summary* (how often each skill was brought and activated). You can turn the saving off in the same box.
+When a new version is out a window asks if you want it: press **Update now**. Settings and pictures stay.
 
-## 8. Update
+## Something does not work
 
-Download the new zip and extract it. Your settings and pictures are kept automatically (in `%APPDATA%\\race-overlay-native`).
+Open the **Help** page first. It checks the game, the server and the folders, and **Copy for support** copies everything somebody needs to help you.
 
-## Problems?
+| Problem | Try this |
+| --- | --- |
+| I do not see the overlay | It is hidden until a race starts. Press **Show overlay window** or **Play a demo race**. |
+| It is hidden behind the game | Set the game to *Windowed* or *Borderless windowed*. |
+| OBS cannot find a window | Show that window first (step 3), then open the list in OBS again. |
+| The dot stays yellow | The game is not running yet. |
+| The dot is red | The server does not answer. Look at the Help page, and check that the `Server Files` folder is next to `UmaRaceOverlay.exe`. |
+| The program does not start | Paste `%APPDATA%\race-overlay-native\crash.log` into the address bar of the Explorer and add that file to an issue. |
 
-- Home tab, **Help**: runs checks (game running, Race Overlay found, server answering) and shows the log.
-- If the program will not start, open `%APPDATA%\race-overlay-native\crash.log` (paste that into the Windows Explorer address bar) and attach it to an issue.
+Every option is explained in the [manual](MANUAL.md).

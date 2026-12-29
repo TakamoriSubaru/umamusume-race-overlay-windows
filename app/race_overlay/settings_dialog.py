@@ -225,6 +225,11 @@ class SettingsDialog(QDialog):
         row_b.addWidget(self.btn_show)
         row_b.addWidget(self.btn_prev2)
         hv.addLayout(row_b)
+        self.btn_demo = QPushButton("Play a demo race")
+        self.btn_demo.setToolTip("A made-up race from start to finish with the boards you use, as it will look on stream.\n"
+                                 "Needs no game. Nothing is saved or counted.")
+        self.btn_demo.clicked.connect(lambda: (ov.play_demo(), self.poll()))
+        hv.addWidget(self.btn_demo)
         self.note_show = QLabel()
         self.note_show.setWordWrap(True)
         self.note_show.setStyleSheet("color:%s; font-size:12px;" % THEME["sub"])
@@ -2419,6 +2424,7 @@ class SettingsDialog(QDialog):
             self.btn_show.setText("Hide overlay window" if ov.isVisible() else "Show overlay window")
             self.note_show.setText("OBS can only see the window while it is shown.")
         self.btn_prev2.setText("Stop preview" if ov.preview else "Show preview race")
+        self.btn_demo.setText("Stop the demo race" if ov.demo_on else "Play a demo race (tower and boards, no game needed)")
         self.btn_board.setText("Done placing: hide the results board" if ov.board.pinned
                                else "Show results board (to place it)")
         self.btn_stand.setText("Done placing: hide the standings board" if ov.standings.pinned

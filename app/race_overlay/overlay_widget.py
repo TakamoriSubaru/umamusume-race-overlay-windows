@@ -304,6 +304,7 @@ class OverlayWidget(FramelessMixin, QWidget):
 
     # ----- race events ---------------------------------------------------------
     def on_race(self, payload, rmap):
+        self.stop_demo()
         self.preview = False
         self.hide_deadline = None
         self.racing = False
@@ -446,6 +447,13 @@ class OverlayWidget(FramelessMixin, QWidget):
         fit_window(self, self.bw, self.hh + self.visible_rows() * self.rh + FOOT_PAD, self.pref_scale)
 
     def on_clock(self, p):
+        if self.demo_on:
+            if not p.get("active"):
+                return                      # the server says "no race" while the demo runs: that is no reason to stop it
+            self.stop_demo()
+        self.clock_event(p)
+
+    def clock_event(self, p):
         now = time.monotonic()
         if p.get("active") and self.frames:
             if not self.racing:
@@ -1370,6 +1378,7 @@ class OverlayWidget(FramelessMixin, QWidget):
                                     lambda: self.set_luck_pinned(not self.luck.pinned))
         self.act_match = m.addAction("Show match board (to place it)",
                                      lambda: self.set_match_pinned(not self.mboard.pinned))
+        m.addAction("Play a demo race", self.play_demo)
         m.addAction("Replay a saved race (test)...", self.test_replay)
         self.act_compact = m.addAction("Small corner tower (top 5 only)")
         self.act_compact.setCheckable(True)
@@ -1418,6 +1427,8 @@ class OverlayWidget(FramelessMixin, QWidget):
         self.act_top.setChecked(bool(self.s.get("on_top", True)))
 
     def status_summary(self):
+        if self.demo_on:
+            return "Demo race"
         if self.racing:
             return "Race in progress"
         return (self.status_text or "").split("\n")[0]
@@ -1792,7 +1803,7 @@ class OverlayWidget(FramelessMixin, QWidget):
                 self.horses, self.frames, self.times, self.results = [], [], [], []
                 self.update()
             return
-        if self.clock_active or (self.racing and not self.preview):
+        if self.demo_on or self.clock_active or (self.racing and not self.preview):
             return  # a real race is running - do not disturb it
         sim, payload, rmap, fins = self.build_preview_race()
         self.hide_deadline = None
@@ -1801,6 +1812,50 @@ class OverlayWidget(FramelessMixin, QWidget):
         self.preview_start = time.monotonic()
         self.preview_len = max(fins) + 4.0
         self.racing = True
+
+    # ----- demo: a whole race with everything that comes after it ---------------------------------
+    demo_on = False
+    demo_from = 10.0            # the start of a race is the least interesting part
+    demo_at = demo_end = 0.0
+
+    def play_demo(self):
+        """A made-up race from start to finish with the boards you use, as it will look on stream. Needs no game and
+        no server, and saves nothing. Pressed again it stops. A real race always takes over."""
+        if self.demo_on:
+            self.stop_demo()
+            self.racing = self.clock_active = False
+            return
+        if self.clock_active or (self.racing and not self.preview):
+            return                              # a real race is running - do not disturb it
+        self.set_preview(False)
+        sim, payload, rmap, fins = self.build_preview_race()
+        brought = list(range(1, 13))
+        for r in payload["runners"]:
+            r["skills"] = brought
+        sim["skills"] = {i: brought[:12 - (i * 5) % 8] for i in range(len(fins))}
+        self.hide_deadline = None
+        self.setup_race(sim, payload, rmap)
+        self.demo_on = True
+        self.demo_at, self.demo_end = time.monotonic(), max(fins) + 0.5
+        if not self.isVisible() and not self.auto_hide_active():
+            self.show()
+        self._demo_timer = QTimer(self)
+        self._demo_timer.timeout.connect(self.demo_step)
+        self._demo_timer.start(100)
+        logbuf.add("demo race started")
+
+    def demo_step(self):
+        t = self.demo_from + time.monotonic() - self.demo_at
+        if t < self.demo_end:
+            self.clock_event({"active": True, "time": t})
+        else:
+            self.clock_event({"active": False})         # brings in the boards
+            self.stop_demo()
+
+    def stop_demo(self):
+        if self.demo_on:
+            self.demo_on = False
+            self._demo_timer.stop()
 
     # ----- results board ---------------------------------------------------------------
     def on_race_finished(self):
@@ -1811,7 +1866,8 @@ class OverlayWidget(FramelessMixin, QWidget):
         self.board_done = True
         entries = self.results_entries()
         line1, _line2 = self.course_lines(self.course_info)
-        testing = self.test_thread is not None and self.test_thread.isRunning()
+        demo = self.demo_on
+        testing = demo or (self.test_thread is not None and self.test_thread.isRunning())
         counts = (not self.preview) and (not testing) and bool(getattr(self.source, "counts", True))
         match_on = bool(self.s.get("match_mode", False)) and counts
         scoring = bool(self.s.get("scoring", True)) and counts and not match_on
@@ -1822,6 +1878,8 @@ class OverlayWidget(FramelessMixin, QWidget):
         elif self.match.races or self.s.get("match_mode", False) or any(t["players"] for t in self.match.teams):
             if not self.s.get("match_mode", False):
                 self.set_match_note("NOT counted: Team match mode is OFF (tick it in the Draft tab).")
+            elif demo:
+                pass
             elif self.preview or testing:
                 self.set_match_note("NOT counted: this was a preview or a test replay.")
             else:
@@ -1839,6 +1897,9 @@ class OverlayWidget(FramelessMixin, QWidget):
                     self.sheet_queue_add(self.sheet_last)
                 self.book.add_race([{"name": e["h"].trainer, "uma": e["h"].label, "place": e["rank"],
                                      "time": e["time"]} for e in named], title=line1)
+        if demo and self.s.get("scoring", True) and not self.s.get("match_mode", False):
+            for e in entries:                           # only to look at: nothing of the demo is saved
+                e["pts"] = points_for(e["place"], len(entries))
         # the board comes in as the tower goes out, so the two are never both full-size at the same time
         delay = 1.0 if self.args.hold else max(0.5, float(self.args.hide_after))
         delay += max(0.0, float(self.s.get("results_delay", 0.0) or 0.0))
@@ -1877,6 +1938,16 @@ class OverlayWidget(FramelessMixin, QWidget):
             at = slot("match")
             if at is not None:
                 self.mboard.present([{"match": self.match}], self.mboard.footer_text(), at)
+        if demo and not self.args.hold:
+            if self.s.get("match_mode", False):
+                at = slot("match")
+                if self.s.get("match_board", True) and at is not None:
+                    self.mboard.present(*self.sample_match(), at)
+            elif self.s.get("standings_board", True):
+                at = slot("standings")
+                if at is not None:
+                    self.standings.present(delay=at, demo=[{"name": e["h"].trainer, "uma": "", "last": e["pts"],
+                                                            "score": e["pts"] * 3} for e in entries if "pts" in e])
         if self.s.get("standings_board", True) and counts and not self.args.hold and not match_on:
             every = int(self.s.get("standings_every", 1) or 0)        # 0 = only when you show it yourself
             done = int(self.cfg.get("races_since_standings", 0)) + 1
