@@ -221,6 +221,7 @@ def safe_extract(zip_bytes, dest):
 
 SCRIPT_LINES = [
     "@echo off",
+    "chcp 65001 >nul",                       # the paths below are written as UTF-8
     'set "SRC=@SRC@"',
     'set "DST=@DST@"',
     'set "WORK=@WORK@"',
@@ -263,7 +264,7 @@ def apply_windows_update(zip_bytes, ov):
     exe = os.path.basename(sys.executable)
     script = os.path.join(work, "apply.cmd")
     args = subprocess.list2cmdline(sys.argv[1:])
-    with open(script, "w", encoding="mbcs", errors="replace", newline="") as f:
+    with open(script, "w", encoding="utf-8", newline="") as f:
         f.write(update_script(src, SCRIPT_DIR, exe, os.getpid(), args, work))
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
     subprocess.Popen(["cmd", "/c", script], creationflags=flags, close_fds=True, cwd=work)

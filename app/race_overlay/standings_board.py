@@ -1,6 +1,6 @@
 """The standings board: every player's points, a page at a time. It comes in after the results board and
 stays while the next race is being set up, flipping through all the players. In OBS it is its own window
-("Umamusume Standings (Windows)")."""
+("Umamusume Standings (Windows)" or "... (Linux)")."""
 
 import math
 import time
@@ -9,6 +9,7 @@ from PyQt6.QtGui import QColor, QFontMetrics, QPainterPath, QPen
 from PyQt6.QtWidgets import QMenu
 
 from .constants import PODIUM, STANDINGS_NAME
+from . import broadcast
 from .frameless import fit_window
 from .results_board import FOOT_H, GUTTER, PAD, SUB_H, TOP_H, ResultsBoard
 from .scoring import rank_rows
@@ -181,6 +182,9 @@ class StandingsBoard(ResultsBoard):
         self.page_at = time.monotonic()
         super()._reveal()
 
+    def moving(self, now):
+        return super().moving(now) or now - self.page_at < FADE + 0.2
+
     def tick(self, now, dt):
         if self.pending_at is not None and now >= self.pending_at and not self.rows:
             self.pending_at = None            # nothing to show (no scores yet)
@@ -211,7 +215,10 @@ class StandingsBoard(ResultsBoard):
         p.setOpacity(old * fade)
         for i, row in enumerate(self.rows[self.page * pp:(self.page + 1) * pp]):
             c, r = divmod(i, pc)                          # fills the left column first, then the right one
-            self.draw_row(p, row, PAD + c * (COL_W + GUTTER), TOP_H + SUB_H + r * ROW_H, tc, sc, ac)
+            p.save()
+            x = self.enter(p, i, PAD + c * (COL_W + GUTTER))
+            self.draw_row(p, row, x, TOP_H + SUB_H + r * ROW_H, tc, sc, ac)
+            p.restore()
         p.setOpacity(old)
 
     def draw_row(self, p, row, x, y, tc, sc, ac):
@@ -222,7 +229,11 @@ class StandingsBoard(ResultsBoard):
         path.addRoundedRect(QRectF(x, y, COL_W, rh), 6, 6)
         bg = QColor(tc)
         bg.setAlpha(20)
-        p.fillPath(path, bg)
+        new = ov.broadcast()
+        if new:
+            broadcast.draw_row(p, QRectF(x, y, COL_W, rh), tc)
+        else:
+            p.fillPath(path, bg)
         tier = self.border_tier(row)
         if tier is not None:             # gold / silver / bronze border
             pen = QPen(QColor(TIERS[tier]))
@@ -230,9 +241,12 @@ class StandingsBoard(ResultsBoard):
             p.setPen(pen)
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(QRectF(x + 0.65, y + 0.65, COL_W - 1.3, rh - 1.3), 5.5, 5.5)
-        p.setFont(self.fnt(16, True))
-        p.setPen(tc)
-        p.drawText(QRectF(x + 8, y, 34, rh), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, "%d." % rank)
+        if new:
+            broadcast.draw_place(p, QRectF(x, y, 30, rh), rank, self.fnt(16, True), tc, ov.podium(rank - 1) if rank <= 3 else None)
+        else:
+            p.setFont(self.fnt(16, True))
+            p.setPen(tc)
+            p.drawText(QRectF(x + 8, y, 34, rh), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, "%d." % rank)
         score_w = 84
         tx = x + 46                       # where the name starts
         if ov.s.get("standings_avatars", True):

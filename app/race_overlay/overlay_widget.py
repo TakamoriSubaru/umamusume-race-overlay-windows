@@ -1,13 +1,15 @@
 """The overlay window: the race tower, tray icon, menus."""
 
 import bisect
+import math
 import os
 import time
 from PyQt6.QtCore import QPointF, QRectF, QTimer, Qt
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap, QTransform
 from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 from . import logbuf
+from . import broadcast
 from .config import save_config
 from .constants import (
     APP_NAME,
@@ -53,9 +55,13 @@ from .tray import make_tray_icon
 from .autoupdate import AutoUpdate
 from .updater import Job, restart_program
 from . import sheetwrite
+from .sheetqueue import SheetQueue
 from .racedata import RaceLog, build_record
 from .constants import CONFIG_DIR as _CFG_DIR
 from .util import fmt_time, install_exit_hooks, open_folder, stop_started_server
+
+
+BUSY_MS, IDLE_MS = 16, 120         # how often the picture is worked out: while something moves, and while nothing does
 
 
 class Horse:
@@ -83,6 +89,7 @@ class Horse:
         self.prev_rank = None       # place on the previous frame (for the up / down arrow)
         self.move_dir = 0           # +1 gained a place, -1 lost one
         self.move_at = 0.0
+        self.row_pm = self.row_key = None       # the row as it was drawn last
 
 
 class OverlayWidget(FramelessMixin, QWidget):
@@ -98,6 +105,8 @@ class OverlayWidget(FramelessMixin, QWidget):
         self.s.update({k: v for k, v in (cfg.get("settings") or {}).items() if k in DEFAULT_SETTINGS})
         if (cfg.get("settings") or {}).get("avatar_mode") == "uma" and "pictures" not in (cfg.get("settings") or {}):
             self.s["pictures"] = "uma"      # older versions: "uma faces only" stays "uma faces only"
+        if isinstance(self.s["row_style"], bool):       # up to 2.9.2 the badge checkbox wrote into "row_style"
+            self.s["row_badge"], self.s["row_style"] = self.s["row_style"], DEFAULT_SETTINGS["row_style"]
         if args.bg:
             self.s["bg"] = args.bg
         if args.bg_opacity is not None:
@@ -186,7 +195,10 @@ class OverlayWidget(FramelessMixin, QWidget):
 
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
-        self.timer.start(16)
+        self.timer.start(BUSY_MS)
+        self._save_timer = QTimer(self)         # many changes in a row (a slider) are written once
+        self._save_timer.setSingleShot(True)
+        self._save_timer.timeout.connect(self.flush_settings)
 
     # ----- tower style: the full tower or the small corner tower ---------------------------
     def compact(self):
@@ -245,6 +257,7 @@ class OverlayWidget(FramelessMixin, QWidget):
         self._signal_tick = QTimer(self)             # lets Python see Ctrl+C while Qt is running
         self._signal_tick.start(500)
         self._signal_tick.timeout.connect(lambda: None)
+        self.sheet_queue_start()
         self.autoupdate.start()                      # a few seconds later: is there a new version?
         source.offset = float(self.cfg.get("sync_offset", 0.0))
         source.start()
@@ -294,6 +307,9 @@ class OverlayWidget(FramelessMixin, QWidget):
         self.preview = False
         self.hide_deadline = None
         self.racing = False
+        self.clock_active = self.clock_paused = False        # the clock of the race before (a race that was skipped)
+        self.prev_clock = -1.0
+        self.last_clock_time = 0.0
         try:
             sim = parse_sim(payload["replay"])
         except Exception as e:
@@ -337,6 +353,7 @@ class OverlayWidget(FramelessMixin, QWidget):
         self.course_data = payload.get("courseData")
         self.course_info = payload.get("courseInfo")
         self.final_clock_text = None
+        self._gaps_at = -1.0
         self.compute(0.0)
         self.fit_to_rows()
         self.update()
@@ -376,7 +393,9 @@ class OverlayWidget(FramelessMixin, QWidget):
         horses = []
         for i, r in enumerate(payload.get("runners") or []):
             h = Horse(r, i)
-            rm = rmap.get(h.id) or by_chara.get(h.chara_id) or {}
+            rm = rmap.get(h.id) or {}
+            if h.chara_id and rm.get("chara_id") != h.chara_id:     # the server still had the race before: not this uma
+                rm = by_chara.get(h.chara_id) or {}
             if not h.skills:
                 h.skills = skill_ids(rm.get("skills") or rm.get("skill_array"))
             chara = rm.get("chara_id") or h.chara_id
@@ -496,7 +515,13 @@ class OverlayWidget(FramelessMixin, QWidget):
         self.standings.tick(now, dt)
         self.luck.tick(now, dt)
         self.mboard.tick(now, dt)
-        self.update()
+        moving = bool(want or self.slide > 0.0 or self.panel_alpha > 0.0)
+        if moving and self.isVisible():
+            self.update()
+        busy = moving or any(b.isVisible() for b in (self.board, self.standings, self.luck, self.mboard))
+        ms = BUSY_MS if busy else IDLE_MS
+        if self.timer.interval() != ms:
+            self.timer.setInterval(ms)
 
     # ----- tower maths (port of renderTime) ------------------------------------
     def interpolate(self, t):
@@ -538,6 +563,8 @@ class OverlayWidget(FramelessMixin, QWidget):
                 return (0, e["res"]["finishTimeRaw"])
             return (1, -e["dist"])
         entries.sort(key=key)
+        self.race_total = float(total)
+        self.lead_dist = float(entries[0]["dist"]) if entries else 0.0
 
         all_fin = bool(entries) and all(e["fin"] for e in entries)
         if all_fin:
@@ -545,14 +572,21 @@ class OverlayWidget(FramelessMixin, QWidget):
         else:
             self.terrain_text = self.terrain_for(entries[0]["dist"] if entries else 0)
 
+        # the gaps are read, not watched: ten times a second is enough (and saves drawing every row in every frame)
+        fresh = not 0.0 <= t - self._gaps_at < 0.1
+        if fresh:
+            self._gaps_at = t
         for rank, e in enumerate(entries):
             h, res, fin = e["h"], e["res"], e["fin"]
+            same = not fresh and not fin and rank == h.prev_rank
             if h.prev_rank is not None and rank != h.prev_rank and t > ARROW_AFTER:
                 h.move_dir = 1 if rank < h.prev_rank else -1
                 h.move_at = time.monotonic()
             h.prev_rank = rank
             h.rank = rank
             h.target = rank * self.rh
+            if same:
+                continue
             if rank == 0:
                 if fin and res:
                     h.gap_kind, h.gap_lines = "done", (fmt_time(res["finishTimeRaw"]), "")
@@ -615,6 +649,8 @@ class OverlayWidget(FramelessMixin, QWidget):
         return "  ·  ".join(parts)
 
     # ----- painting ------------------------------------------------------------
+    race_total = lead_dist = 0.0
+    _gaps_at = -1.0
     _role = ""                                  # "header" or "row" while one of those is being drawn
 
     def pick_color(self, role):
@@ -622,11 +658,18 @@ class OverlayWidget(FramelessMixin, QWidget):
         c = QColor(self.s.get(role + "_color") or "")
         return c if c.isValid() else QColor(self.s["text_color"])
 
+    def broadcast(self):
+        return self.s.get("skin", "broadcast") != "classic"
+
     def fnt(self, px, bold=False, mono=False, board=None):
         """A font that follows the Settings window (family + size %), or the header / racer font of the part being drawn."""
         role = {"header": "header", "row": "racer"}.get(self._role, "")
         own = self.s.get(board + "_look_font", "") if board else ""        # the board's own font
-        fam = own or (self.s.get(role + "_font") if role and not mono else "") or self.s.get("font") or ("Monospace" if mono else "")
+        fam = own or (self.s.get(role + "_font") if role and not mono else "") or self.s.get("font")
+        if not fam and self.broadcast():
+            fam = broadcast.font_family()
+            px = px * 1.1 if fam else px                                    # it is narrow, so it can be a little bigger
+        fam = fam or ("Monospace" if mono else "")
         f = QFont(fam) if fam else QFont()
         if self._role == "row":
             try:
@@ -714,6 +757,9 @@ class OverlayWidget(FramelessMixin, QWidget):
             p.fillPath(path, panel)
 
         self.draw_header(p, lw)
+        if self.broadcast() and self.hh and self.s.get("race_progress", True) and self.race_total > 0:
+            broadcast.draw_progress(p, 4, self.hh - 4, lw - 8, self.lead_dist / self.race_total,
+                                    QColor(s["text_color"]), QColor(s["accent"]))
         p.save()
         # only the rows that are shown: a uma that drops out of the top N slides out under the clip edge
         p.setClipRect(QRectF(0, self.hh, lw, max(0.0, min(lh - self.hh, rows * self.rh))))
@@ -731,6 +777,17 @@ class OverlayWidget(FramelessMixin, QWidget):
         line2 = " · ".join([x for x in (info.get("direction"), info.get("ground"), info.get("weather"), info.get("season")) if x])
         return line1, line2
 
+    def header_line(self, p, lw, hh):
+        if not (self.broadcast() and self.s.get("race_progress", True)):        # else the progress line is there
+            p.setPen(QPen(QColor(255, 255, 255, 30), 1))
+            p.drawLine(QPointF(0, hh - 1), QPointF(lw, hh - 1))
+
+    def draw_clock(self, p, rect):
+        if self.broadcast():
+            broadcast.draw_number(p, rect, self.clock_text, p.font())
+        else:
+            p.drawText(rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self.clock_text)
+
     def draw_header_compact(self, p, lw):
         """One short header: the place on the left, the race clock on the right."""
         hh = self.hh_base
@@ -739,24 +796,22 @@ class OverlayWidget(FramelessMixin, QWidget):
         cw = int(lw - 76)
         f1 = self.fnt(11, True)
         p.setFont(f1); p.setPen(tc)
-        p.drawText(QRectF(8, 3, cw, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+        p.drawText(QRectF(8, 2 if self.broadcast() else 3, cw, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                    QFontMetrics(f1).elidedText(line1, Qt.TextElideMode.ElideRight, cw))
-        p.setFont(self.fnt(9, True)); p.setPen(sc)
-        p.drawText(QRectF(8, 19, cw, 14), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.terrain_text)
+        spurt = self.broadcast() and self.terrain_text.startswith("Last Spurt")
+        p.setFont(self.fnt(9, True)); p.setPen(QColor(self.s["accent"]) if spurt else sc)
+        p.drawText(QRectF(8, 17 if self.broadcast() else 19, cw, 14), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.terrain_text)
         p.setFont(self.fnt(15, True, mono=True)); p.setPen(tc)
-        p.drawText(QRectF(lw - 70, 4, 62, 26), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self.clock_text)
-        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
-        p.drawLine(QPointF(0, hh - 1), QPointF(lw, hh - 1))
+        self.draw_clock(p, QRectF(lw - 70, 4, 62, 26))
+        self.header_line(p, lw, hh)
 
     def draw_header_clock(self, p, lw):
         """The header with only the race clock (Tower tab, Header)."""
         hh = self.hh_base
         tc = self.pick_color("header")
         p.setFont(self.fnt(15 if self.compact() else 20, True, mono=True)); p.setPen(tc)
-        p.drawText(QRectF(8, 0, lw - 16, hh), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                   self.clock_text)
-        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
-        p.drawLine(QPointF(0, hh - 1), QPointF(lw, hh - 1))
+        self.draw_clock(p, QRectF(8, 0, lw - 16, hh))
+        self.header_line(p, lw, hh)
 
     def draw_header(self, p, lw):
         mode = self.s.get("tower_header", "both")
@@ -810,19 +865,24 @@ class OverlayWidget(FramelessMixin, QWidget):
 
         if below:                           # the clock shares the lower line with the terrain text
             p.setFont(self.fnt(18, True, mono=True)); p.setPen(tc)
-            p.drawText(QRectF(lw - 100, 40, 90, 24), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self.clock_text)
+            self.draw_clock(p, QRectF(lw - 100, 40, 90, 24))
             tw = int(lw - 120)
         else:
             p.setFont(self.fnt(20, True, mono=True)); p.setPen(tc)
-            p.drawText(QRectF(lw - 110, 6, 100, 28), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self.clock_text)
+            self.draw_clock(p, QRectF(lw - 110, 6, 100, 28))
             tw = int(lw - 20)
 
+        spurt = self.broadcast() and self.terrain_text.startswith("Last Spurt")
+        left = self.race_total - self.lead_dist
+        if self.broadcast() and not below and 0 < left < self.race_total:
+            p.setPen(sc)
+            broadcast.draw_number(p, QRectF(lw - 110, 42, 100, 16), "%dm to go" % (int(left / 10) * 10), self.fnt(10, True))
+            tw -= 90
         f3 = self.fit_font(self.fnt(10, True), self.terrain_text, tw)
-        p.setFont(f3); p.setPen(sc)
-        p.drawText(QRectF(10, 44, tw, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+        p.setFont(f3); p.setPen(QColor(self.s["accent"]) if spurt else sc)
+        p.drawText(QRectF(10, 42 if self.broadcast() else 44, tw, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                    QFontMetrics(f3).elidedText(self.terrain_text, Qt.TextElideMode.ElideRight, tw))
-        p.setPen(QPen(QColor(255, 255, 255, 30), 1))
-        p.drawLine(QPointF(0, hh - 1), QPointF(lw, hh - 1))
+        self.header_line(p, lw, hh)
 
     def podium(self, i):
         """Colour of place i (0 = first) on the podium, from the Look tab."""
@@ -845,6 +905,15 @@ class OverlayWidget(FramelessMixin, QWidget):
         """What is behind a row: the podium line (default), a card, or nothing (Look tab, Row style)."""
         style = self.s.get("row_style", "default")
         rh = self.rh
+        if self.broadcast():
+            rect = QRectF(4, y + 1.5, lw - 8, rh - 3)
+            if style != "plain":
+                broadcast.draw_row(p, rect, self.pick_color("racer"), QColor(self.s["accent"]) if h.rank == 0 else None)
+            age = time.monotonic() - h.move_at
+            if h.move_dir and age < 0.7 and self.s.get("rank_arrows", True):       # a short glow when a place changes
+                col = "#2ecc71" if h.move_dir > 0 else "#e74c3c"
+                p.fillRect(rect, broadcast.fade(col, int(90 * (1.0 - age / 0.7)), 0, rect.left(), rect.right()))
+            return
         if style == "cards":
             card = QPainterPath()
             card.addRoundedRect(QRectF(3, y + 2, lw - 6, rh - 4), 9, 9)
@@ -859,7 +928,39 @@ class OverlayWidget(FramelessMixin, QWidget):
             p.setPen(QPen(c, 1))
             p.drawLine(QPointF(0, y + rh - 1), QPointF(lw, y + rh - 1))
 
+    _faces = None
+
     def draw_circle_picture(self, p, rect, pm, letter, color):
+        """Draw a picture in its shape. It is cut and scaled once and then kept: doing that again for every uma in
+        every frame was the most expensive part of the tower."""
+        if not pm:
+            return self.paint_circle_picture(p, rect, pm, letter, color)
+        k = max(0.1, p.worldTransform().m11()) * self.devicePixelRatioF()
+        size = max(1, int(round(rect.width() * k)))
+        key = (pm.cacheKey(), size, self.s.get("picture_shape", "circle"))
+        if self._faces is None:
+            self._faces = {}
+        face = self._faces.get(key)
+        if face is None:
+            if len(self._faces) > 200:
+                self._faces.clear()
+            face = QPixmap(size, size)
+            face.fill(Qt.GlobalColor.transparent)
+            fp = QPainter(face)
+            fp.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+            fp.scale(size / rect.width(), size / rect.height())
+            side = min(pm.width(), pm.height())
+            brush = QBrush(pm.copy(int((pm.width() - side) / 2), 0, side, side).scaled(
+                size, size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            brush.setTransform(QTransform.fromScale(rect.width() / size, rect.height() / size))
+            shape = self.shape_path(QRectF(0, 0, rect.width(), rect.height()))
+            fp.fillPath(shape, QColor("#383858"))
+            fp.fillPath(shape, brush)
+            fp.end()
+            self._faces[key] = face
+        p.drawPixmap(rect, face, QRectF(face.rect()))
+
+    def paint_circle_picture(self, p, rect, pm, letter, color):
         """A picture (circle, rounded square or square; cropped to a square first). Without a picture: a dark
         shape with a letter."""
         circ = self.shape_path(rect)
@@ -892,6 +993,14 @@ class OverlayWidget(FramelessMixin, QWidget):
             p.drawPath(self.shape_path(badge.adjusted(-1.5, -1.5, 1.5, 1.5)))
             self.draw_circle_picture(p, badge, ppm, "", tc)
 
+    def rank_w(self):
+        return 23 if self.compact() else 25
+
+    def draw_rank(self, p, h, y, px):
+        """The place of a row (broadcast): 1, 2 and 3 on a block in their podium colour."""
+        broadcast.draw_place(p, QRectF(4, y + 1.5, self.rank_w() - 6, self.rh - 3), h.rank + 1, self.fnt(px, True),
+                             self.pick_color("racer"), self.podium(h.rank) if h.rank < 3 else None)
+
     def draw_rank_arrow(self, p, h, y):
         """A small green up / red down triangle above / below the rank number; it fades out."""
         if not h.move_dir or not self.s.get("rank_arrows", True):
@@ -905,6 +1014,8 @@ class OverlayWidget(FramelessMixin, QWidget):
         col = QColor("#2ecc71" if h.move_dir > 0 else "#e74c3c")
         col.setAlphaF(fade)
         cx = 15.0
+        if self.broadcast():                        # next to the number, not on the coloured block
+            cx = self.rank_w() + 1.5
         tri = QPainterPath()
         if h.move_dir > 0:
             cy = y + 7
@@ -962,6 +1073,60 @@ class OverlayWidget(FramelessMixin, QWidget):
         job.start()
         self.set_sheet_status("Sending round %s ..." % payload["round"])
 
+    # ----- races that send themselves: kept until Google answers ---------------------------
+    sheet_queue = None
+    sheet_sending = None
+
+    def sheet_queue_start(self):
+        """Look every few seconds whether a race still has to go to the sheet (also one from before a restart)."""
+        self.sheet_queue = SheetQueue(os.path.join(_CFG_DIR, "sheet-queue.json"))
+        self._sheet_timer = QTimer(self)
+        self._sheet_timer.timeout.connect(self.sheet_queue_step)
+        self._sheet_timer.start(3000)
+
+    def sheet_queue_add(self, named):
+        if self.sheet_queue is None:
+            self.sheet_queue_start()
+        try:
+            url = sheetwrite.check_url(self.s.get("sheet_write_url", ""))
+        except ValueError as e:
+            self.set_sheet_status("Not sent: %s" % e)
+            return
+        self.sheet_queue.add(url, self.s.get("sheet_write_round", 1), named)
+        self.sheet_queue_step()
+
+    def sheet_queue_step(self):
+        if self.sheet_sending is not None or not self.s.get("sheet_write_auto", False):
+            return
+        item = self.sheet_queue.due()
+        if item is None:
+            return
+        payload = sheetwrite.build_payload(self.s.get("sheet_write_secret", ""), item["round"], item["results"])
+        self.sheet_sending = item
+        job = Job(lambda: sheetwrite.post(item["url"], payload))
+        job.done.connect(self.sheet_queue_done)
+        job.failed.connect(self.sheet_queue_failed)
+        self.sheet_jobs = [j for j in self.sheet_jobs if j.isRunning()] + [job]
+        self.set_sheet_status("Sending round %s ..." % payload["round"])
+        job.start()
+
+    def sheet_queue_done(self, res):
+        """The script answered. A "no" (wrong code, wrong round) is not tried again: it would only say no again."""
+        if isinstance(res, dict) and not res.get("ok") and "lock" in str(res.get("error", "")).lower():
+            self.sheet_queue_failed("the sheet is busy")        # another race was being written at that moment
+            return
+        self.sheet_queue.remove(self.sheet_sending)
+        self.sheet_sending = None
+        left = len(self.sheet_queue.items)
+        self.set_sheet_status(sheetwrite.describe(res) + (" %d more to send." % left if left else ""))
+
+    def sheet_queue_failed(self, msg):
+        wait = self.sheet_queue.failed(self.sheet_sending)
+        self.sheet_sending = None
+        n = len(self.sheet_queue.items)
+        self.set_sheet_status("Could not reach the sheet (%s). %d race%s waiting, next try in %d s."
+                              % (msg, n, "" if n == 1 else "s", wait))
+
     def display_trainer(self, name):
         """A trainer name as the Look tab wants it: without the club tag, or as his Discord name."""
         shown = strip_club_tag(name) if self.s.get("strip_tags", False) else name
@@ -998,7 +1163,7 @@ class OverlayWidget(FramelessMixin, QWidget):
             return
         t = self.match.team_of(h.trainer)
         if t is not None:
-            p.fillRect(QRectF(0, y + 5, 3, self.rh - 10), QColor(self.match.teams[t]["color"]))
+            p.fillRect(QRectF(0, y + 5, 3.5, self.rh - 10), QColor(self.match.teams[t]["color"]))
 
     def draw_row_compact(self, p, h, lw, y):
         """A small row: place, picture, trainer (and uma) on the left, the gap or finish time on the right."""
@@ -1006,9 +1171,12 @@ class OverlayWidget(FramelessMixin, QWidget):
         rh = self.rh
         self.draw_row_base(p, h, lw, y)
         self.draw_team_stripe(p, h, y)
-        p.setFont(self.fnt(15, True))
-        p.setPen(self.podium(h.rank) if h.rank < 3 else tc)
-        p.drawText(QRectF(2, y, 24, rh), Qt.AlignmentFlag.AlignCenter, str(h.rank + 1))
+        if self.broadcast():
+            self.draw_rank(p, h, y, 14)
+        else:
+            p.setFont(self.fnt(15, True))
+            p.setPen(self.podium(h.rank) if h.rank < 3 else tc)
+            p.drawText(QRectF(2, y, 24, rh), Qt.AlignmentFlag.AlignCenter, str(h.rank + 1))
         self.draw_rank_arrow(p, h, y)
         asz = 24
         self.draw_pictures(p, h, QRectF(28, y + (rh - asz) / 2.0, asz, asz), tc)
@@ -1029,38 +1197,68 @@ class OverlayWidget(FramelessMixin, QWidget):
             p.drawText(QRectF(nx, y, name_w, rh), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                        QFontMetrics(tf).elidedText(head, Qt.TextElideMode.ElideRight, name_w))
         l1 = self.gap_pair(h)[0]
+        lw -= 5 if self.broadcast() else 0      # inside the strip
         if h.gap_kind == "lead":
-            p.setFont(self.fnt(10.5, True)); p.setPen(QColor("#d4a017"))
+            p.setFont(self.fnt(10.5, True)); p.setPen(QColor(self.s["accent"] if self.broadcast() else "#d4a017"))
         elif h.gap_kind == "done":
             p.setFont(self.fnt(11.5, True)); p.setPen(tc)
         else:
             p.setFont(self.fnt(10.5, True)); p.setPen(tc)
         p.drawText(QRectF(lw - gap_w - 4, y, gap_w, rh), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, l1)
 
-    def draw_row(self, p, h, lw, rows=None):
-        self._role = "row"
-        try:
-            self.draw_row_inner(p, h, lw, rows)
-        finally:
-            self._role = ""
+    _look_rev = 0               # goes up with every changed setting: rows that were kept are then drawn again
 
-    def draw_row_inner(self, p, h, lw, rows=None):
-        tc, sc = self.pick_color("racer"), QColor(self.s["sub_color"])
+    def draw_row(self, p, h, lw, rows=None):
+        """One row at its place. It is drawn once into a picture and used again until something in it changes."""
         if h.hidden:
             return
         y = self.hh + (h.y if h.y is not None else h.target)
         limit = self.hh + (rows if rows is not None else len(self.horses)) * self.rh
         if y >= limit or y > self.height() / (self.width() / self.bw) + self.rh:
             return
+        if h.move_dir and time.monotonic() - h.move_at >= ARROW_SECONDS:
+            h.move_dir = 0
+        age = time.monotonic() - h.move_at          # the glow and the fading arrow: 20 steps a second
+        step = int(age * 20) if h.move_dir and not 0.7 <= age < ARROW_SECONDS * 0.6 else -1
+        k, dpr = self.width() / float(self.bw), self.devicePixelRatioF()
+        team = self.match.team_of(h.trainer) if self.s.get("match_mode", False) else None
+        key = (self._look_rev, k, dpr, h.move_dir, h.move_at, step, h.rank, h.gap_kind, h.gap_lines, self.name_parts(h),
+               [pm.cacheKey() if pm else 0 for pm in (self.uma_pixmap(h), self.player_pixmap(h))],
+               self.match.teams[team]["color"] if team is not None else "")
+        if h.row_key != key:
+            pm = QPixmap(int(math.ceil(lw * k * dpr)), int(math.ceil(self.rh * k * dpr)) + 1)
+            pm.setDevicePixelRatio(dpr)
+            pm.fill(Qt.GlobalColor.transparent)
+            rp = QPainter(pm)
+            rp.setRenderHints(p.renderHints())
+            rp.scale(k, k)
+            self._role = "row"
+            try:
+                self.draw_row_inner(rp, h, lw, 0.0)
+            finally:
+                self._role = ""
+                rp.end()
+            h.row_pm, h.row_key = pm, key
+        at = p.worldTransform().map(QPointF(0, y))
+        p.save()
+        p.resetTransform()
+        p.drawPixmap(QPointF(round(at.x()), round(at.y())), h.row_pm)       # on whole pixels: the text stays sharp
+        p.restore()
+
+    def draw_row_inner(self, p, h, lw, y):
+        tc, sc = self.pick_color("racer"), QColor(self.s["sub_color"])
         if self.compact():
             return self.draw_row_compact(p, h, lw, y)
         self.draw_row_base(p, h, lw, y)
 
         self.draw_team_stripe(p, h, y)
         # rank
-        p.setFont(self.fnt(17, True))
-        p.setPen(self.podium(h.rank) if h.rank < 3 else tc)
-        p.drawText(QRectF(2, y, 26, self.rh), Qt.AlignmentFlag.AlignCenter, str(h.rank + 1))
+        if self.broadcast():
+            self.draw_rank(p, h, y, 17)
+        else:
+            p.setFont(self.fnt(17, True))
+            p.setPen(self.podium(h.rank) if h.rank < 3 else tc)
+            p.drawText(QRectF(2, y, 26, self.rh), Qt.AlignmentFlag.AlignCenter, str(h.rank + 1))
         self.draw_rank_arrow(p, h, y)
 
         # pictures: the uma and the player are two separate pictures
@@ -1081,7 +1279,7 @@ class OverlayWidget(FramelessMixin, QWidget):
             x += 22
         sub_x = x
         head, subline = self.name_parts(h)
-        if self.s.get("row_style", True):
+        if self.s.get("row_badge", True):
             # With two lines the badge sits level with the first line; with one name only (centred in the
             # row) the badge is centred in the row too.
             by = y + 9 if subline else y + (self.rh - 14) / 2.0
@@ -1115,8 +1313,9 @@ class OverlayWidget(FramelessMixin, QWidget):
 
         # gap
         l1, l2 = self.gap_pair(h)
+        lw -= 4 if self.broadcast() else 0      # inside the strip
         if h.gap_kind == "lead":
-            p.setFont(self.fnt(11, True)); p.setPen(QColor("#d4a017"))
+            p.setFont(self.fnt(11, True)); p.setPen(QColor(self.s["accent"] if self.broadcast() else "#d4a017"))
             p.drawText(QRectF(lw - 92, y, 86, self.rh), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, l1)
         elif h.gap_kind == "done":
             p.setFont(self.fnt(13, True)); p.setPen(tc)
@@ -1245,7 +1444,7 @@ class OverlayWidget(FramelessMixin, QWidget):
             self.luck.remember()
         if self.mboard.isVisible() or self.mboard.entries:
             self.mboard.remember()
-        save_config(self.cfg)
+        self.flush_settings()
         try:
             self.source.stop()
         except Exception:
@@ -1269,7 +1468,7 @@ class OverlayWidget(FramelessMixin, QWidget):
             self.luck.remember()
         if self.mboard.isVisible() or self.mboard.entries:
             self.mboard.remember()
-        save_config(self.cfg)
+        self.flush_settings()
         try:
             self.source.stop()
         except Exception:
@@ -1291,7 +1490,12 @@ class OverlayWidget(FramelessMixin, QWidget):
 
     # ----- settings helpers ----------------------------------------------------
     def save_settings(self):
+        self._look_rev += 1
         self.cfg["settings"] = dict(self.s)
+        self._save_timer.start(400)
+
+    def flush_settings(self):
+        self._save_timer.stop()
         save_config(self.cfg)
 
     PICTURE_CHOICES = (("both", "Uma image + player picture"), ("uma", "Uma image only"),
@@ -1356,6 +1560,9 @@ class OverlayWidget(FramelessMixin, QWidget):
                 self.refit_rows_now()
         if key in ("max_rows", "tower_header", "players_only", "header_scale"):
             self.fit_to_rows()
+        if key == "skin":
+            for b in (self.luck, self.mboard):
+                b.update()
         if key == "auto_hide":
             self.sync_window_visibility()
         self.board.update()
@@ -1618,13 +1825,15 @@ class OverlayWidget(FramelessMixin, QWidget):
                                     "the program started. Only races that happen after the start count.")
         if scoring:
             named = [e for e in entries if e["h"].trainer.strip()]
+            places = [e["place"] for e in named]         # their order among the players: NPCs take no points away
             for e in named:
-                e["pts"] = points_for(e["place"], len(named))
+                e["rank"] = places.index(e["place"]) + 1
+                e["pts"] = points_for(e["rank"], len(named))
             if len(named) >= 2:
                 self.sheet_last = [{"name": e["h"].trainer, "place": e["place"]} for e in named]
                 if self.s.get("sheet_write_auto", False) and self.s.get("sheet_write_url"):
-                    self.sheet_send()
-                self.book.add_race([{"name": e["h"].trainer, "uma": e["h"].label, "place": e["place"],
+                    self.sheet_queue_add(self.sheet_last)
+                self.book.add_race([{"name": e["h"].trainer, "uma": e["h"].label, "place": e["rank"],
                                      "time": e["time"]} for e in named], title=line1)
         # the board comes in as the tower goes out, so the two are never both full-size at the same time
         delay = 1.0 if self.args.hold else max(0.5, float(self.args.hide_after))
@@ -1767,10 +1976,14 @@ class OverlayWidget(FramelessMixin, QWidget):
 
     def results_entries(self):
         """Final placings, best first: place (ties share one), finish time and the gap to the winner."""
-        out, win_t, prev_t, place = [], None, None, 0
-        for i, h in enumerate(sorted(self.horses, key=lambda x: x.rank)):
+        def finish(h):
             res = self.results[h.frame_idx] if h.frame_idx < len(self.results) else None
-            t = float(res["finishTimeRaw"]) if res and res["finishTimeRaw"] > 0 else 0.0
+            return float(res["finishTimeRaw"]) if res and res["finishTimeRaw"] > 0 else 0.0
+
+        out, win_t, prev_t, place = [], None, None, 0
+        # by finish time, not by tower row: 'Players only' leaves the hidden umas without a row
+        for i, h in enumerate(sorted(self.horses, key=lambda x: (finish(x) <= 0, finish(x), x.rank))):
+            t = finish(h)
             if t > 0 and prev_t is not None and abs(t - prev_t) < 0.0005:
                 pass                                   # a tie: same place as the uma before
             else:

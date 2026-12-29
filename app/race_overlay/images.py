@@ -12,17 +12,19 @@ from .util import http_get
 def find_wine_thumb_dirs(preferred=""):
     """Looks for the character_thumbs folder of Race Overlay inside your Wine/Proton prefixes."""
     import glob
-    if IS_WINDOWS:                   # Windows: Race Overlay runs natively, look for its folder
-        from .diagnostics import find_race_overlay
-        d = find_race_overlay(preferred)       # the folder chosen in the Home tab wins
-        thumbs = os.path.join(d, "resources", "character_thumbs") if d else ""
-        return [thumbs] if thumbs and os.path.isdir(thumbs) else []
+    out = []
+    from .diagnostics import find_race_overlay
+    d = find_race_overlay(preferred)       # the folder chosen in the Home tab wins, then "Server Files" next to the program
+    thumbs = os.path.join(d, "resources", "character_thumbs") if d else ""
+    if thumbs and os.path.isdir(thumbs):
+        out.append(thumbs)
+    if IS_WINDOWS:                         # Race Overlay runs natively there: no Wine folders
+        return out
     pats = [
         "~/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/Race Overlay/resources/character_thumbs",
         "~/.steam/steam/steamapps/compatdata/*/pfx/drive_c/Race Overlay/resources/character_thumbs",
         "~/.wine/drive_c/Race Overlay/resources/character_thumbs",
     ]
-    out = []
     for pat in pats:
         out += glob.glob(os.path.expanduser(pat))
     return out

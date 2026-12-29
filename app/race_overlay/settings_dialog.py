@@ -124,7 +124,7 @@ class SettingsDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 16, 16, 14)
         lay.setSpacing(8 if simple else 12)
-        lay.addWidget(Banner("Race Overlay", PLATFORM + " edition  ·  version %s  ·  settings" % APP_VERSION))
+        lay.addWidget(Banner("Race Overlay", "Version %s for %s" % (APP_VERSION, PLATFORM)))
         tabs = QTabWidget()
         tabs.setDocumentMode(False)
         lay.addWidget(tabs)
@@ -461,6 +461,13 @@ class SettingsDialog(QDialog):
         self.cmb_avatar.setCurrentIndex(self._pic_modes.index(ov.picture_mode()))
         self.cmb_avatar.currentIndexChanged.connect(
             lambda i: ov.set_setting("pictures", self._pic_modes[i]))
+        self._skins = [("broadcast", "Broadcast (new)"), ("classic", "Classic (as before 3.0)")]
+        self.cmb_skin = QComboBox()
+        self.cmb_skin.addItems([t for _, t in self._skins])
+        self.cmb_skin.setCurrentIndex(0 if ov.broadcast() else 1)
+        self.cmb_skin.setToolTip("The design of the tower and all boards. Your colours stay the same.")
+        self.cmb_skin.activated.connect(lambda i: ov.set_setting("skin", self._skins[i][0]))
+        f.addRow("Design", self.cmb_skin)
         f.addRow("Pictures", self.cmb_avatar)
 
         self.chips = {}
@@ -668,8 +675,9 @@ class SettingsDialog(QDialog):
                                          ("length", "Length only"), ("none", "No gap")],
                              "The gap to the uma ahead, on the right of every row.")
         fg.addRow("Gap", self.cmb_gap)
+        fg.addRow("Race progress", check("race_progress", "Show a line with how far the race is", True, "Broadcast design only."))
         fg.addRow("Gate number", check("row_gate", "Show the gate number", True, "Full tower only."))
-        fg.addRow("Running style", check("row_style", "Show F / P / L / E", True, "Full tower only."))
+        fg.addRow("Running style", check("row_badge", "Show F / P / L / E", True, "Full tower only."))
         fg.addRow("Players only", check("players_only", "Hide umas without a trainer name (NPCs)", False,
                                         "Only when somebody in the race has a trainer name."))
         fg.addRow("Club", check("show_club", "Show each player's club under the name (from the pictures zip)", False,
@@ -2055,6 +2063,7 @@ class SettingsDialog(QDialog):
         hexre = re.compile(r"^#[0-9a-fA-F]{6}$")
         shapes = {"picture_shape": ("circle", "rounded", "square"),
                   "row_style": ("default", "cards", "plain"),
+                  "skin": ("broadcast", "classic"),
                   "names": ("both", "trainer", "uma"),
                   "board_header": ("band", "line", "plain"),
                   "board_footer": ("band", "plain"),
@@ -2078,7 +2087,7 @@ class SettingsDialog(QDialog):
                 ok = isinstance(v, (int, float)) and not isinstance(v, bool) and 0.0 <= float(v) <= 2.0
             elif k == "font":
                 ok = isinstance(v, str)
-            elif k == "results_winner":
+            elif k in ("results_winner", "row_gate", "row_badge"):
                 ok = isinstance(v, bool)
             elif k == "pictures":
                 ok = isinstance(v, str) and v in [m for m, _ in self.ov.PICTURE_CHOICES]

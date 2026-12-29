@@ -121,6 +121,8 @@ The first time you start the program, a guide asks which version you want and th
 
 ---
 
+**Design:** *Broadcast* (the look since 3.0: slanted place blocks, its own font and a line that shows how far the race is) or *Classic*. Choose it in **Look > Colours > Design**. The progress line can be switched off in the Tower options.
+
 ## 🏁 Results board
 
 <img src=".github/docs/results-board.png" alt="Results board" width="520">
@@ -207,3 +209,5 @@ This is an unofficial fan project and is not affiliated with Cygames. It does no
 That commits, tags `vX.Y.Z` and pushes. GitHub then builds the program on a Windows machine, runs `app/smoke_test.py`, and publishes `UmaRaceOverlay-Windows-X.Y.Z-DOWNLOAD-THIS.zip` and `latest.json` as a Release, with the changelog text as the release notes. You can test the build without a release in the **Actions** tab (*Release*, *Run workflow*).
 
 Run the headless test yourself: `pip install PyQt6 pillow` then `python app/smoke_test.py`.
+
+The folder `app/race_overlay` is the same in the Windows and the Linux repository: change it in one, copy it to the other. The font (Barlow Semi Condensed) is under the SIL Open Font License, see `app/race_overlay/fonts/OFL.txt`.

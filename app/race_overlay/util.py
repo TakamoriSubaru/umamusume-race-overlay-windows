@@ -1,7 +1,6 @@
 """Small helpers (HTTP, process list, time text, opening folders)."""
 
 import os
-import subprocess
 import urllib.request
 from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QDesktopServices
@@ -38,15 +37,36 @@ def process_running(needle):
 
 
 def windows_process_names():
-    """Lower case image names of the running programs (Windows). [] when the list cannot be read."""
+    """Lower case names of the running programs (Windows). [] when the list cannot be read. Asks Windows directly:
+    starting tasklist.exe every two seconds during a race costs the game frames."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD), ("th32ProcessID", wintypes.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wintypes.DWORD),
+                    ("cntThreads", wintypes.DWORD), ("th32ParentProcessID", wintypes.DWORD),
+                    ("pcPriClassBase", wintypes.LONG), ("dwFlags", wintypes.DWORD),
+                    ("szExeFile", wintypes.WCHAR * 260)]
     try:
-        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, timeout=10,
-                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-        names = []
-        for line in out.decode("utf-8", "replace").splitlines():
-            line = line.strip()
-            if line.startswith('"'):
-                names.append(line.split('","')[0].strip('"').lower())
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        for fn in (k.Process32FirstW, k.Process32NextW):
+            fn.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        snap = k.CreateToolhelp32Snapshot(0x00000002, 0)          # 2 = the processes
+        if not snap or snap == ctypes.c_void_p(-1).value:
+            return []
+        names, e = [], Entry()
+        e.dwSize = ctypes.sizeof(Entry)
+        try:
+            ok = k.Process32FirstW(snap, ctypes.byref(e))
+            while ok:
+                names.append(e.szExeFile.lower())
+                ok = k.Process32NextW(snap, ctypes.byref(e))
+        finally:
+            k.CloseHandle(snap)
         return names
     except Exception:
         return []
@@ -132,9 +152,8 @@ def _safe_listdir(folder):
 def fmt_time(s):
     if not s or s < 0:
         return "0.00"
-    m = int(s // 60)
-    r = s - m * 60
-    return "%d:%05.2f" % (m, r) if m > 0 else "%.2f" % r
+    m, c = divmod(int(round(s * 100)), 6000)        # in hundredths first, so 119.997 is 2:00.00 and never 1:60.00
+    return "%d:%02d.%02d" % (m, c // 100, c % 100) if m > 0 else "%d.%02d" % (c // 100, c % 100)
 
 
 def open_folder(path):

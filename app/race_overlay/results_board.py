@@ -1,6 +1,6 @@
 """The results board: a second window that shows the final placings after a race,
 laid out in two columns like a TV "stage points" graphic. In OBS it is its own window
-("Umamusume Race Results (Windows)"), so you can put it anywhere on the stream."""
+("Umamusume Race Results (Windows)" or "... (Linux)"), so you can put it anywhere on the stream."""
 
 import math
 import os
@@ -10,6 +10,7 @@ from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPi
 from PyQt6.QtWidgets import QMenu, QWidget
 
 from .constants import PODIUM, RESULTS_NAME, SCRIPT_DIR, SLIDE_SECONDS
+from . import broadcast
 from .frameless import FramelessMixin, fit_window
 
 # design size, in "logical units" (everything is drawn at this size and scaled to the window width)
@@ -169,7 +170,19 @@ class ResultsBoard(FramelessMixin, QWidget):
         else:
             self.want = 0.0
 
+    shown_at = 0.0
+
+    def enter(self, p, i, x):
+        """Broadcast: the rows come in one after the other. Returns where row i is drawn (its x)."""
+        if not self.ov.broadcast():
+            return x
+        k = max(0.0, min(1.0, (time.monotonic() - self.shown_at - 0.25 - 0.045 * i) / 0.32))
+        k = 1.0 - (1.0 - k) ** 3
+        p.setOpacity(p.opacity() * k)
+        return x + (1.0 - k) * 26.0
+
     def _reveal(self):
+        self.shown_at = time.monotonic()
         self.slide = 0.0
         self.show()
         self.raise_()
@@ -191,8 +204,15 @@ class ResultsBoard(FramelessMixin, QWidget):
         if self.isVisible():
             if self.want == 0.0 and self.slide <= 0.0 and not self.pinned:
                 self.hide()
-            else:
+            elif self.slide != self.want or self.moving(now) or now - self.drawn_at > 0.2:
+                self.drawn_at = now                      # standing still: five times a second is plenty
                 self.update()
+
+    drawn_at = 0.0
+
+    def moving(self, now):
+        """True while the rows are still coming in."""
+        return now - self.shown_at < 2.5
 
     def remember(self):
         """Keep the position and size for the next start."""
@@ -252,9 +272,14 @@ class ResultsBoard(FramelessMixin, QWidget):
             p.fillRect(QRectF(0, TOP_H - 3, lw, 3), ac)
         if self.icon is not None:
             p.drawPixmap(QRectF(PAD, 8, 38, 38), self.icon, QRectF(self.icon.rect()))
+        title = getattr(self, "TITLE_TEXT", None) or self.title_now()
+        if self.ov.broadcast():
+            left = PAD + 50 if self.icon is not None else PAD
+            f = self.ov.fit_font(self.spaced(25, True, 1.2), title, lw - left - 66)
+            return broadcast.draw_title(p, lw, TOP_H, title, f, tc, ac, left)
         p.setFont(self.spaced(24, True, 2.5))
         p.setPen(tc)
-        p.drawText(QRectF(0, 0, lw, TOP_H - 3), Qt.AlignmentFlag.AlignCenter, getattr(self, "TITLE_TEXT", None) or self.title_now())
+        p.drawText(QRectF(0, 0, lw, TOP_H - 3), Qt.AlignmentFlag.AlignCenter, title)
 
     def has_pts(self):
         return any("pts" in e for e in self.entries)
@@ -274,7 +299,9 @@ class ResultsBoard(FramelessMixin, QWidget):
             c, r = divmod(i, self.per_col)
             x = PAD + c * (self.col_w + GUTTER)
             y = TOP_H + SUB_H + r * ROW_H
-            self.draw_entry(p, ent, x, y, tc, sc, ac)
+            p.save()
+            self.draw_entry(p, ent, self.enter(p, i, x), y, tc, sc, ac)
+            p.restore()
 
     def draw_entry(self, p, ent, x, y, tc, sc, ac):
         ov, h = self.ov, ent["h"]
@@ -285,7 +312,10 @@ class ResultsBoard(FramelessMixin, QWidget):
         row = QPainterPath()
         row.addRoundedRect(QRectF(x, y, self.col_w, rh), 6, 6)
         style = ov.s.get("results_style", "cards")
-        if style == "cards":
+        new = ov.broadcast()
+        if new and style != "plain":
+            broadcast.draw_row(p, QRectF(x, y, self.col_w, rh), tc)
+        elif style == "cards":
             bg = QColor(tc)
             bg.setAlpha(20)
             p.fillPath(row, bg)
@@ -296,21 +326,24 @@ class ResultsBoard(FramelessMixin, QWidget):
         if place == 1 and ov.s.get("results_winner", True):
             win = QColor(ac)
             win.setAlpha(40)
-            p.fillPath(row, win)
+            p.fillPath(row, broadcast.fade(ac, 110, 0, x, x + self.col_w * 0.85) if new else win)
         team_col = QColor(ent["team_color"]) if ent.get("team_color") else None
         if team_col is not None:                      # team match: the row is tinted in the team colour
             tint = QColor(team_col)
             tint.setAlpha(56)
             p.fillPath(row, tint)
-        if podium is not None:
+        if podium is not None and not new:
             strip = QPainterPath()
             strip.addRoundedRect(QRectF(x, y + 5, 3.5, rh - 10), 1.75, 1.75)
             p.fillPath(strip, podium)
 
         # placing number
-        p.setFont(self.fnt(17, True))
-        p.setPen(podium if podium is not None else tc)
-        p.drawText(QRectF(x + 8, y, 30, rh), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, "%d." % place)
+        if new:
+            broadcast.draw_place(p, QRectF(x, y, 28, rh), place, self.fnt(18, True), tc, podium)
+        else:
+            p.setFont(self.fnt(17, True))
+            p.setPen(podium if podium is not None else tc)
+            p.drawText(QRectF(x + 8, y, 30, rh), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, "%d." % place)
 
         # picture(s): same choice as the tower (uma / player / both)
         asz = 34

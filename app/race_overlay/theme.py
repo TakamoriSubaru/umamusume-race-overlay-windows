@@ -3,10 +3,8 @@
 import os
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import (
-    QBrush,
     QColor,
     QFont,
-    QLinearGradient,
     QPainter,
     QPainterPath,
     QPen,
@@ -14,10 +12,12 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import QWidget
 
+from . import broadcast
+from .constants import SCRIPT_DIR
 
 
-THEME = {"bg": "#17141f", "card": "#221e2e", "card2": "#2b2640", "line": "#3a3354", "input": "#13101a",
-         "text": "#f4eefc", "sub": "#a9a0c4", "pink": "#ff6fae", "pink2": "#ff9a6f", "yellow": "#ffd24a",
+THEME = {"bg": "#101119", "card": "#191b26", "card2": "#232634", "line": "#2d3142", "input": "#0c0d14",
+         "text": "#f3f4f8", "sub": "#9ba1b5", "pink": "#ff6fae", "pink2": "#ff9a6f", "yellow": "#ffd24a",
          "mint": "#5de6c2", "violet": "#b56cff", "sky": "#6cb8ff"}
 
 
@@ -45,7 +45,7 @@ def build_theme_qss():
     t = THEME
     check = make_check_icon()
     check_rule = ("image: url(%s);" % check.replace("\\", "/")) if check else ""
-    grad = "qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 %s, stop:1 %s)" % (t["pink"], t["pink2"])
+    grad = t["pink"]
     return """
 QDialog, QMessageBox, QInputDialog, QFileDialog, QColorDialog { background: %(bg)s; }
 QWidget { color: %(text)s; font-size: 13px; }
@@ -53,39 +53,39 @@ QToolTip { background: %(card2)s; color: %(text)s; border: 1px solid %(pink)s; p
 QLabel { background: transparent; }
 QScrollArea { background: transparent; border: none; }
 QScrollArea > QWidget > QWidget { background: transparent; }
-QTabWidget::pane { border: 1px solid %(line)s; border-radius: 14px; background: #1c1826; top: -2px; }
+QTabWidget::pane { border: 1px solid %(line)s; border-radius: 10px; background: #14151f; top: -1px; }
 QTabBar { background: transparent; }
-QTabBar::tab { background: %(card2)s; color: #c9c0e6; padding: 5px 10px; margin: 0 3px 6px 0;
-               border-radius: 13px; font-weight: 700; font-size: 12px; }
-QTabBar::tab:hover:!selected { background: #3a3258; color: #ffffff; }
-QTabBar::tab:selected { background: %(grad)s; color: #2a1020; }
-QGroupBox { background: %(card)s; border: 1px solid %(line)s; border-radius: 14px; margin-top: 20px;
-            padding: 16px 12px 12px 12px; font-weight: 600; }
-QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 14px; padding: 3px 14px;
-                   background: %(yellow)s; color: #3a2a00; border-radius: 11px; font-weight: 800; }
-QPushButton { background: %(card2)s; border: 1px solid #4a4068; border-radius: 12px; padding: 8px 16px;
+QTabBar::tab { background: transparent; color: %(sub)s; padding: 7px 11px; margin: 0 2px 4px 0;
+               border: none; border-bottom: 3px solid transparent; font-weight: 700; font-size: 13px; }
+QTabBar::tab:hover:!selected { color: #ffffff; border-bottom-color: %(line)s; }
+QTabBar::tab:selected { color: #ffffff; border-bottom-color: %(pink)s; }
+QGroupBox { background: %(card)s; border: 1px solid %(line)s; border-radius: 10px; margin-top: 26px;
+            padding: 10px 12px 12px 12px; font-weight: 600; }
+QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 2px; padding: 3px 4px;
+                   background: transparent; color: #ffffff; font-weight: 800; }
+QPushButton { background: %(card2)s; border: 1px solid #3a3f54; border-radius: 8px; padding: 8px 16px;
               font-weight: 700; }
-QPushButton:hover { background: #3b3259; border-color: %(pink)s; }
+QPushButton:hover { background: #2d3144; border-color: %(pink)s; }
 QPushButton:pressed { background: %(pink)s; color: #2a1020; }
-QPushButton:disabled { color: #7a7296; background: %(card)s; border-color: %(line)s; }
+QPushButton:disabled { color: #6b7085; background: %(card)s; border-color: %(line)s; }
 QPushButton#primary { background: %(grad)s; color: #2a1020; border: none; }
-QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #ff86bd, stop:1 #ffb085); }
-QPushButton#fold { text-align: left; background: transparent; border: none; color: %(yellow)s;
-                   font-weight: 800; padding: 8px 4px; }
-QPushButton#fold:hover { color: #ffffff; }
+QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #ff86bd, stop:1 #ff86bd); }
+QPushButton#fold { text-align: left; background: transparent; border: none; color: #ffffff;
+                   font-weight: 700; padding: 8px 4px; }
+QPushButton#fold:hover { color: %(pink)s; }
 QPushButton#danger { background: #3a1f33; border-color: #7a3a63; color: #ffc2dc; }
 QPushButton#danger:hover { background: #5a2850; border-color: %(pink)s; }
-QLineEdit, QComboBox, QFontComboBox, QSpinBox, QDoubleSpinBox { background: %(input)s; border: 1px solid #4a4068; border-radius: 10px;
+QLineEdit, QComboBox, QFontComboBox, QSpinBox, QDoubleSpinBox { background: %(input)s; border: 1px solid #3a3f54; border-radius: 10px;
                                       padding: 6px 10px; selection-background-color: %(pink)s;
                                       selection-color: #2a1020; }
 QLineEdit:focus, QComboBox:focus { border-color: %(pink)s; }
 QLineEdit:read-only { color: %(sub)s; }
 QComboBox::drop-down { border: none; width: 28px; }
 QComboBox::down-arrow { width: 10px; height: 10px; }
-QComboBox QAbstractItemView { background: %(card)s; border: 1px solid #4a4068; outline: 0;
+QComboBox QAbstractItemView { background: %(card)s; border: 1px solid #3a3f54; outline: 0;
                               selection-background-color: %(pink)s; selection-color: #2a1020; }
 QCheckBox { spacing: 10px; background: transparent; }
-QCheckBox::indicator { width: 20px; height: 20px; border-radius: 7px; border: 2px solid #5a4f80;
+QCheckBox::indicator { width: 20px; height: 20px; border-radius: 7px; border: 2px solid #4a5068;
                        background: %(input)s; }
 QCheckBox::indicator:hover { border-color: %(pink)s; }
 QCheckBox::indicator:checked { background: %(mint)s; border-color: %(mint)s; %(check)s }
@@ -95,90 +95,64 @@ QSlider::handle:horizontal { background: #ffffff; border: 3px solid %(pink)s; wi
                              margin: -8px 0; border-radius: 10px; }
 QPlainTextEdit { background: %(input)s; border: 1px solid %(line)s; border-radius: 12px; padding: 6px;
                  font-family: monospace; font-size: 11px; selection-background-color: rgba(255,111,174,95); }
-QTableWidget { background: %(input)s; alternate-background-color: #191521; border: 1px solid %(line)s;
+QTableWidget { background: %(input)s; alternate-background-color: #11121b; border: 1px solid %(line)s;
                border-radius: 12px; gridline-color: transparent;
                selection-background-color: rgba(255,111,174,95); selection-color: #ffffff; outline: 0; }
 QTableWidget::item { padding: 5px; }
-QHeaderView::section { background: %(card2)s; color: %(yellow)s; border: none; padding: 8px; font-weight: 800; }
+QHeaderView::section { background: %(card2)s; color: %(sub)s; border: none; padding: 8px; font-weight: 700; }
 QTableCornerButton::section { background: %(card2)s; border: none; }
 QTreeView, QListView { background: %(input)s; border: 1px solid %(line)s; border-radius: 8px; outline: 0;
                        selection-background-color: rgba(255,111,174,95); }
 QScrollBar:vertical { background: transparent; width: 12px; margin: 2px; }
-QScrollBar::handle:vertical { background: #4d4470; border-radius: 4px; min-height: 30px; }
+QScrollBar::handle:vertical { background: #3a3f54; border-radius: 4px; min-height: 30px; }
 QScrollBar::handle:vertical:hover { background: %(pink)s; }
 QScrollBar:horizontal { background: transparent; height: 12px; margin: 2px; }
-QScrollBar::handle:horizontal { background: #4d4470; border-radius: 4px; min-width: 30px; }
+QScrollBar::handle:horizontal { background: #3a3f54; border-radius: 4px; min-width: 30px; }
 QScrollBar::handle:horizontal:hover { background: %(pink)s; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 """ % dict(t, grad=grad, check=check_rule)
 
 
 class Banner(QWidget):
-    """The coloured title strip at the top of the Settings window. Drawn with code only
-    (gradient, sparkles, a chequered finish line): no game artwork is used."""
+    """The title strip at the top of the Settings window: the program's icon, its name in the font of the boards and
+    slanted bars like the ones on the boards."""
 
     def __init__(self, title, subtitle):
         super().__init__()
         self.title, self.subtitle = title, subtitle
-        self.setFixedHeight(92)
+        self.setFixedHeight(76)
+        icon = QPixmap(os.path.join(SCRIPT_DIR, "icon.png"))
+        self.icon = None if icon.isNull() else icon.scaled(
+            104, 104, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
 
     def paintEvent(self, _ev):
         t = THEME
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        w, h = self.width(), self.height()
-        rect = QRectF(0, 0, w, h)
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        w, h = float(self.width()), float(self.height())
         path = QPainterPath()
-        path.addRoundedRect(rect, 20, 20)
-        g = QLinearGradient(0, 0, w, h)
-        g.setColorAt(0.0, QColor(t["pink"]))
-        g.setColorAt(0.55, QColor(t["violet"]))
-        g.setColorAt(1.0, QColor(t["sky"]))
-        p.fillPath(path, QBrush(g))
+        path.addRoundedRect(QRectF(0, 0, w, h), 10, 10)
+        p.fillPath(path, QColor(t["card"]))
         p.setClipPath(path)
-        # speed lines
-        p.setPen(QPen(QColor(255, 255, 255, 40), 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        for i, (y, x0, ln) in enumerate(((18, 0.50, 0.22), (34, 0.58, 0.16), (50, 0.46, 0.26), (66, 0.62, 0.14))):
-            p.drawLine(QPointF(w * x0, y), QPointF(w * (x0 + ln), y))
-        # chequered finish line on the right
-        cell = 11
-        cols = 4
-        x_start = w - cols * cell - 18
-        for r in range(0, int(h // cell) + 1):
-            for c in range(cols):
-                if (r + c) % 2 == 0:
-                    p.fillRect(QRectF(x_start + c * cell, r * cell + 4, cell, cell), QColor(255, 255, 255, 210))
-                else:
-                    p.fillRect(QRectF(x_start + c * cell, r * cell + 4, cell, cell), QColor(30, 20, 50, 170))
-        # sparkles
-        p.setPen(Qt.PenStyle.NoPen)
-        for (sx, sy, sr, col) in ((0.40, 0.30, 7, t["yellow"]), (0.47, 0.72, 5, "#ffffff"),
-                                  (0.66, 0.26, 4, "#ffffff"), (0.72, 0.68, 6, t["yellow"])):
-            self._star(p, w * sx - 20, h * sy, sr, QColor(col))
-        # text
-        p.setClipping(False)
-        f = QFont(self.font())
-        f.setPointSize(19)
-        f.setWeight(QFont.Weight.ExtraBold)
+        for i, (bar, alpha) in enumerate(((64, 255), (26, 150), (14, 80), (7, 40))):
+            c = QColor(t["pink"])
+            c.setAlpha(alpha)
+            x = w - 50 - i * 26 - sum((0, 6, 12, 7)[:i + 1])
+            p.fillPath(broadcast.slanted(QRectF(x, 0, bar, h), 26), c)
+        x = 18.0
+        if self.icon is not None:
+            p.drawPixmap(QRectF(14, 12, 52, 52), self.icon, QRectF(self.icon.rect()))
+            x = 80.0
+        f = QFont(broadcast.font_family() or self.font().family())
+        f.setPixelSize(29)
+        f.setBold(True)
         p.setFont(f)
-        p.setPen(QColor(0, 0, 0, 70))
-        p.drawText(QRectF(23, 13, w - 120, 42), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.title)
         p.setPen(QColor("#ffffff"))
-        p.drawText(QRectF(22, 11, w - 120, 42), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.title)
-        f2 = QFont(self.font())
-        f2.setPointSize(10)
-        f2.setWeight(QFont.Weight.DemiBold)
-        p.setFont(f2)
-        p.setPen(QColor(255, 255, 255, 225))
-        p.drawText(QRectF(22, 54, w - 120, 26), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.subtitle)
+        left = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+        p.drawText(QRectF(x, 10, w - x - 190, 34), left, self.title)
+        f = QFont(self.font())
+        f.setPixelSize(12)
+        p.setFont(f)
+        p.setPen(QColor(t["sub"]))
+        p.drawText(QRectF(x, 43, w - x - 190, 20), left, self.subtitle)
         p.end()
-
-    @staticmethod
-    def _star(p, cx, cy, r, color):
-        path = QPainterPath()
-        path.moveTo(cx, cy - r)
-        path.quadTo(cx, cy, cx + r, cy)
-        path.quadTo(cx, cy, cx, cy + r)
-        path.quadTo(cx, cy, cx - r, cy)
-        path.quadTo(cx, cy, cx, cy - r)
-        p.fillPath(path, QBrush(color))

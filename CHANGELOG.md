@@ -1,5 +1,25 @@
 # Changelog
 
+## 3.0.0
+
+- **New design: Broadcast.** The tower, all boards and the settings window look like a TV race graphic, with their own font. Your colours stay. *Look > Colours > Design > Classic* brings the old one back.
+- **Race progress line** under the tower header, with the metres to go. The header lights up in the last spurt.
+- **Rows come in one by one** on the results, standings and luck boards, and glow for a moment when a uma gains or loses a place.
+- **Lighter on your PC.** Rows and pictures are only drawn again when something in them changes, and it rests while no race runs.
+- **Gaps change 10 times a second** instead of 60, so you can read them.
+- **Lighter on the game (Windows).** It no longer starts a helper program every two seconds to see if the game runs.
+- **Race Overlay's server starts again (Windows)** when it stops, or when you close and reopen the game.
+- **Fix: updates with special letters in the folder name (Windows)**, like *José*.
+- **Fix: wrong places and points with *Players only*.** The hidden umas (NPCs) took the first places on the results board and in the points.
+- **Fix: NPCs no longer take points away.** Points go by the order among the players: with 5 players the best one gets 5, wherever the NPCs finish.
+- **Placings are not lost when the internet drops.** *Send every finished race by itself* now keeps a race until Google has answered and tries again, also after a restart (for a day).
+- **Fix: the F / P / L / E badge and the row style.** They shared one setting, so changing one changed the other.
+- **Settings, points and teams are safer.** A crash while saving can no longer empty them. A file that cannot be read is kept as *.broken* and not overwritten.
+- **Fix: left-overs of the race before.** The tower could show the umas or the clock of the last race.
+- **Fix: "not reachable" while waiting.** The status no longer turns red when the server is just quiet between races.
+- **Fix: finish times like 1:60.00** now show as 2:00.00.
+- **Fix: the *Updated* window was empty.** It lists what changed again, from the update after this one.
+
 ## 2.9.2
 
 - **The Look tab is simpler.** Three tabs now: *Colours*, *Tower* and *Boards*.

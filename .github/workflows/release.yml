@@ -35,16 +35,17 @@ jobs:
 
       - name: Install the build tools
         shell: bash
-        run: python -m pip install --upgrade pip PyQt6 pyinstaller pillow
+        run: python -m pip install --upgrade pip PyQt6 pyinstaller pillow pytest
 
       - name: Smoke test (the whole program, no screen, made-up race)
         shell: bash
-        run: python app/smoke_test.py
+        run: python -m pytest -q tests && python app/smoke_test.py
 
       - name: Build UmaRaceOverlay.exe
         shell: bash
         run: |
           pyinstaller --noconfirm --clean --windowed --name UmaRaceOverlay \
+            --add-data "app/race_overlay/fonts;race_overlay/fonts" \
             --paths app --icon app/icon.png app/race_overlay_native.py
 
       - name: Check that the built program starts
@@ -53,6 +54,7 @@ jobs:
           # --version prints and exits (silently, it is a window program). Exit code 0 proves that the
           # packaged program loads all its parts; a hang or an error stops the build here.
           timeout 120 dist/UmaRaceOverlay/UmaRaceOverlay.exe --version
+          test -f dist/UmaRaceOverlay/_internal/race_overlay/fonts/BarlowSemiCondensed-Bold.ttf
 
       - name: Get the server files (they go inside the zip)
         # The owner uploads his permitted copy once as the asset Race-Overlay.zip of the (pre)release
